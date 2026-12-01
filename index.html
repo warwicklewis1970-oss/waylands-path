@@ -53,13 +53,15 @@
     <div id="modeBanner" class="modebanner" hidden></div>
     <div id="cutLegend" class="cutleg" hidden><b class="cut">Red = CUT through</b> · <b class="etch">Black = ETCH</b></div>
     <div id="busy" class="busy" hidden>Tracing…</div>
-    <div id="quick" aria-label="Undo and redo"><button id="qUndo" type="button" aria-label="Undo" title="Undo" disabled>↶<small>Undo</small></button><button id="qRedo" type="button" aria-label="Redo" title="Redo" disabled>↷<small>Redo</small></button></div>
+    <div id="zmTarget" hidden aria-hidden="true"><svg viewBox="-32 -32 64 64" width="64" height="64"><circle r="22" fill="none" stroke="#fff" stroke-width="6"/><circle r="22" fill="none" stroke="#e8590c" stroke-width="3"/><path d="M-30 0H-8M8 0H30M0 -30V-8M0 8V30" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M-30 0H-8M8 0H30M0 -30V-8M0 8V30" stroke="#e8590c" stroke-width="3" stroke-linecap="round"/></svg></div>
+    <canvas id="loupe" hidden width="116" height="116" aria-hidden="true"></canvas>
     <div id="placePill" hidden role="group" aria-label="Place it"><span id="placeLbl">Drag it where you want it</span><button id="plOpts" type="button" title="Show the options">⚙</button><button id="plCancel" type="button">✕ Cancel</button><button id="plDone" type="button" class="accent">✓ Done</button></div>
     <div id="empty" class="empty"><label class="filebtn big">🖼️ Open line drawing or SVG<input type="file" id="stageFile" accept="image/*,.svg,image/svg+xml,.json,.wayland.json" hidden></label></div>
     <button id="bgBtn" class="bgbtn" hidden aria-pressed="false" title="Faint photo behind the lines (screen only)">🖼 Photo</button>
   </section>
   <div id="toolDock">
-    <div id="dockBar" role="group" aria-label="Tools bar"><button id="dockHandle" type="button" aria-expanded="true" title="Hide or show the tools"><span class="chev">▾</span> <span id="dockTitle">Hide tools</span></button><button id="handBtn" type="button" class="on" aria-pressed="true" title="Hand: move and zoom only, nothing can be changed">✋ Hand</button><button id="lockBtn" type="button" aria-pressed="false" title="Lock: nothing can be changed until you unlock">🔓</button></div>
+    <div id="zoomBar" role="group" aria-label="Undo, redo and zoom"><button id="qUndo" type="button" aria-label="Undo" title="Undo" disabled>↶<small>Undo</small></button><button id="qRedo" type="button" aria-label="Redo" title="Redo" disabled>↷<small>Redo</small></button><button id="zmBtn" type="button" class="zmmain" aria-pressed="false" title="Magnifier: tap the spot you want to zoom in on">🔍<small>Zoom here</small></button><button id="zmOut" type="button" aria-label="Zoom out" title="Zoom out">−<small>Out</small></button><button id="zmIn" type="button" aria-label="Zoom in" title="Zoom in">+<small>In</small></button><button id="zmFit" type="button" aria-label="Fit the whole design" title="Fit the whole design on screen">⤢<small>Fit</small></button></div>
+    <div id="dockBar" role="group" aria-label="Tools bar"><button id="dockHandle" type="button" aria-expanded="true" title="Hide or show the tools"><span class="chev">▾</span> <span id="dockTitle">Hide tools</span></button><button id="handBtn" type="button" class="on" aria-pressed="true" title="Hand: move and zoom only, nothing can be changed">✋ Hand</button><button id="helpTool" type="button" aria-pressed="false" title="Show or hide help for the tool">?</button><button id="lockBtn" type="button" aria-pressed="false" title="Lock: nothing can be changed until you unlock">🔓</button></div>
     <div id="tools" role="toolbar" aria-label="Tools">
       <button data-tool="sel" class="tool" title="Tap a line to pick the whole line: delete, break, thickness, cut"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3 L19 12 L12.5 13.5 L16 20.5 L13.2 21.8 L9.8 14.8 L5 19 Z" fill="currentColor"/></svg><span>Select</span></button>
       <button data-tool="p2p" class="tool" title="Tap point to point for straight lines; drag a line to bend it"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 L11 7 L20 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="4" cy="19" r="2.3" fill="currentColor"/><circle cx="11" cy="7" r="2.3" fill="currentColor"/><circle cx="20" cy="15" r="2.3" fill="currentColor"/></svg><span>Point to point</span></button>
@@ -352,6 +354,11 @@
       <div class="hint">A Wayland design is a file both apps can open. Send to Wayland Forge or Waylands Post works on this same device; to a laptop, use Save as Wayland design and open the file there. Your usual laser Export buttons stay as they are.</div>
       <div id="exOut" class="exout"></div>
     </div></details>
+    <details name="acc" id="sec-view"><summary>View &amp; safety</summary><div class="body">
+      <label class="row chk"><input type="checkbox" id="setNoPinch"> <span>Zoom with buttons only (turn pinch zoom off)</span></label>
+      <label class="row chk"><input type="checkbox" id="setLoupe"> <span>Magnifier circle above my finger while I edit</span></label>
+      <div class="hint">🔍 Zoom here, + , − and ⤢ Fit are always under the drawing. Messages stay at the top edge and never cover the drawing. The ? button shows help for the tool you are using.</div>
+    </div></details>
     <details name="acc" id="sec-proj"><summary>Project</summary><div class="body">
       <div class="hint">Your work saves on this device by itself. Open the app again and tap Resume.</div>
       <div class="row"><button id="newBtn" class="grow">✚ New project (open another picture)</button></div>
@@ -390,6 +397,7 @@
 <script src="js/tarea.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/calm.js"></script>
+<script src="js/zoomkit.js"></script>
 <script src="js/restore.js"></script>
 </body>
 </html>

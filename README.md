@@ -39,6 +39,14 @@ Your last project is kept on the device (IndexedDB).
 - If a trace finds no outside edge, a red outer cut line is made automatically.
 - **Draw / pen**: a stylus is never treated as a second finger; the palm is ignored while the pen is down; an extra finger no longer cancels a stroke; ink appears from the first pixel (no dead zone), every pen sample is used, and the live stroke is drawn on its own layer without redrawing the picture. Smoothing happens on pen-up.
 
+## v5.14 - Nothing covers the drawing, 🔍 target zoom, safer pinch
+- **Messages stay off the drawing.** They are one small line at the top edge, short, and vanish the moment a finger touches the drawing. Instructions ("Rub over lines to erase", "Tap a line") appear **once ever** (remembered); the **?** button shows help for the tool you are using. The long tool descriptions in the panel are hidden until you tap **?**. While you edit, the ETCH/CUT legend and Photo button step aside.
+- **After you start erasing or drawing, the options stay folded away** (the bar says e.g. "Eraser · tools"; tap it to bring them back). The options never take more than half the screen.
+- **Always-visible zoom bar** under the drawing: ↶ Undo, ↷ Redo, **🔍 Zoom here**, **−**, **+**, **⤢ Fit**. 🔍 shows a crosshair: tap the spot (or drag the crosshair there and lift) and the picture zooms 2x centred on it; touches in 🔍 mode can never edit. − and + zoom out/in, ⤢ Fit shows everything.
+- **Pinch safety:** a second finger always cancels the stroke in progress completely (the erase or move is undone, drawing strokes with a finger too); an edit tool only starts after the finger has rested 0.09 s or moved, a quick flick is not a tap. Menu › **View & safety**: *Zoom with buttons only (turn pinch zoom off)* and *Magnifier circle above my finger while I edit* (off by default).
+- A tap on the drawing that makes the panel change size can no longer "click" a button that slides under your finger.
+- No laser change: laser files and the design file are byte-identical to v5.13 for untouched designs. v5.8 copy and fallback tags untouched.
+
 ## v5.13 - Calm editing, Place mode and selective Restore
 - **✋ Hand is the starting mode.** One finger pans, two fingers zoom, and nothing can be moved or erased. Eraser, Select, Point to point, Draw, Break, Shapes, Clone and the rest only act after you pick them. After about 30 seconds idle (and nothing half-done) it goes back to Hand by itself, or tap the big **✋ Hand** button. A tap or small jitter (under 10 px on a finger) never edits. A second finger always cancels the edit in progress. **🔒** locks the whole design so no edit tool can act (Undo still works).
 - **Big Undo / Redo** float on the picture at all times.

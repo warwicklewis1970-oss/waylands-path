@@ -1,6 +1,6 @@
 // Waylands Path v4 - app: open a line drawing or SVG, trace, edit Bezier paths (simple Inkscape-style node tool), laser export, save.
 'use strict';
-const APP_VERSION = 'v5.13';
+const APP_VERSION = 'v5.14';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -19,7 +19,15 @@ const inLayer = p => !!p && (editKind === 'cut' ? !!p.cut : !p.cut);
 let sel = new Set(), act = new Set(), lastTap = null, pen = null, skip = { mode: 'skip', first: -1 }, delMode = 'stretch', lw = 0;
 const view = { s: 1, tx: 0, ty: 0 };
 const cv = $('stage'), ctx = cv.getContext('2d');
-const toast = (msg, ms = 2600) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms); };
+// v5.14: messages are one small line at the top edge (never over the drawing), short, and hidden the moment a finger touches the design.
+// Instructions ("Tap a line", "Rub over lines…") are shown ONCE EVER (remembered); the ? button shows a tool's help any time.
+const HINT_RE = /^(Tap|Drag|Rub|Draw|Pick|Choose|Touch|Move|Use|Press|Pinch)\b/;
+const toast = (msg, ms) => { if (ms == null) ms = 1800; ms = Math.min(ms, String(msg).length > 80 ? 3200 : 2200);
+  if (HINT_RE.test(msg)) { let s = {}; try { s = JSON.parse(localStorage.getItem('wp-hints-seen') || '{}'); } catch (e) { s = {}; } const k = String(msg).slice(0, 60); if (s[k]) return; s[k] = 1; try { localStorage.setItem('wp-hints-seen', JSON.stringify(s)); } catch (e) { /* */ } }
+  if (document.body.classList.contains('working')) { toast.q = [msg, ms]; return; } toast.show(msg, ms); };
+toast.show = (msg, ms) => { const t = $('toast'); t.textContent = msg; t.hidden = false; document.body.classList.add('toasting'); clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; document.body.classList.remove('toasting'); }, ms); };
+toast.hide = () => { const t = $('toast'); clearTimeout(toast.h); if (t) t.hidden = true; document.body.classList.remove('toasting'); };
+toast.flush = () => { if (toast.q) { const q = toast.q; toast.q = null; toast.show(q[0], q[1]); } };
 const snap = () => { if (window.HIST) HIST.touch(); const p = BZ.clone(S.paths); p._nac = S.noAutoCut || 0; return p; };
 function pushUndo() { undoSt.push(snap()); if (undoSt.length > 50) undoSt.shift(); redoSt = []; updUndo(); }
 function undo() { if (!undoSt.length) return; const cur = snap(), prev = undoSt.pop(); if (prev._w != null) { cur._w = S.widthMm; S.widthMm = prev._w; syncInputs(); } if (prev._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = prev._nac; } if (window.HIST && prev._hp) { HIST.unpop(prev._hp); cur._hr = prev._hp; delete prev._hp; } redoSt.push(cur); S.paths = prev; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); }
@@ -478,20 +486,20 @@ function cvPt(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.l
 // v4.3 pointers: the finger/pen that started a gesture owns it (moves from other fingers are ignored, lifting another finger
 // doesn't end it). A pen (stylus) is never a "second finger": while the pen is down every touch (palm) is ignored, and a pen
 // landing while the palm rests on the screen takes over. While a Draw stroke is under way an extra touch doesn't cancel it.
-const ignored = new Set(); let lastPenT = 0;
+const ignored = new Set(); let lastPenT = 0; const HOLD_MS = 90; // a finger must rest 0.09 s (or stay down) before an edit tool acts - a pinch starting never edits
 const drawing = () => gest && gest.t4 === 'draw';
 cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ } if (e.pointerType === 'pen') lastPenT = Date.now();
   if (e.pointerType === 'touch' && ((gest && gest.ptype === 'pen') || Date.now() - lastPenT < 600)) { ignored.add(e.pointerId); return; } // palm while using a pen
   if (e.pointerType === 'pen' && (pinch || (gest && gest.ptype !== 'pen'))) { if (gest) cancelGesture(); pinch = null; for (const id of ptrs.keys()) ignored.add(id); ptrs.clear(); }
-  if (drawing() && (gest.moved || Date.now() - gest.t0 > 250)) { ignored.add(e.pointerId); return; } // a stroke is being drawn: extra touch doesn't cancel it
+  if (drawing() && gest.ptype === 'pen' && (gest.moved || Date.now() - gest.t0 > 250)) { ignored.add(e.pointerId); return; } // a stroke is being drawn: extra touch doesn't cancel it
   ptrs.set(e.pointerId, cvPt(e));
-  if (ptrs.size === 2) { cancelGesture(); const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s: view.s, tx: view.tx, ty: view.ty }; return; }
+  if (ptrs.size === 2) { cancelGesture(); if (window.ZM && ZM.noPinch) { pinch = { off: true }; return; } const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s: view.s, tx: view.tx, ty: view.ty }; return; }
   if (ptrs.size > 2) return; const p = cvPt(e), u = toU(p[0], p[1]); gest = startGesture(e, p, u); if (gest) { gest.pid = e.pointerId; gest.ptype = e.pointerType; gest.t0 = Date.now(); } });
 cv.addEventListener('pointermove', e => { if (ignored.has(e.pointerId) || !ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, cvPt(e));
-  if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], k = Math.max(0.05, Math.min(80, pinch.s * d / Math.max(1, pinch.d))) / pinch.s;
+  if (pinch && ptrs.size >= 2) { if (pinch.off) return; const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], k = Math.max(0.05, Math.min(80, pinch.s * d / Math.max(1, pinch.d))) / pinch.s;
     view.s = pinch.s * k; view.tx = c[0] - (pinch.c[0] - pinch.tx) * k; view.ty = c[1] - (pinch.c[1] - pinch.ty) * k; draw(); return; }
   if (!gest || (gest.pid != null && e.pointerId !== gest.pid)) return;
-  if (drawing()) { if (window.CALM && !gest.moved) CALM.drag(true); const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ce of (evs.length ? evs : [e])) { const p = cvPt(ce); gest.moved = true; T4.move(gest, p, toU(p[0], p[1]), ce); } return; } // every pen sample, no dead zone
+  if (drawing()) { if (gest.ptype === 'touch' && !gest.moved && Date.now() - gest.t0 < HOLD_MS) return; if (window.CALM && !gest.moved) CALM.drag(true); const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ce of (evs.length ? evs : [e])) { const p = cvPt(ce); gest.moved = true; T4.move(gest, p, toU(p[0], p[1]), ce); } return; } // every pen sample, no dead zone
   moveGesture(gest, cvPt(e), e); });
 const up = e => { if (ignored.delete(e.pointerId)) return; ptrs.delete(e.pointerId); if (pinch) { if (ptrs.size < 2) pinch = null; return; }
   if (gest && (gest.pid == null || e.pointerId === gest.pid)) { const g = gest; gest = null; endGesture(g, e); } };
@@ -500,6 +508,7 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => 
   if (gest && gest.pid != null && e.pointerId !== gest.pid) return; cancelGesture(); pinch = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); const p = cvPt(e), k = Math.exp(-e.deltaY * 0.0015), ns = Math.max(0.05, Math.min(80, view.s * k)), kk = ns / view.s; view.tx = p[0] - (p[0] - view.tx) * kk; view.ty = p[1] - (p[1] - view.ty) * kk; view.s = ns; draw(); }, { passive: false });
 function startGesture(e, p, u) { const base = { p0: p, u0: u, moved: false, snap: null };
+  if (window.ZM && ZM.on) return ZM.down(e, p, u, Object.assign(base, { zm: true })); // v5.14 target zoom: touches never edit
   if (window.RS && tool === 'restore') return RS.down(e, p, u, base); // v5.13 selective restore
   if (window.CN && tool === 'clone') return CN.down(e, p, u, base); // v5.0 clone
   if (window.TA && tool === 'tarea') return TA.down(e, p, u, base); // v5.3 trace an area
@@ -519,7 +528,7 @@ function startGesture(e, p, u) { const base = { p0: p, u0: u, moved: false, snap
     return Object.assign(base, { kind: 'nodes', key: k, wasSel, moving: [...moving], last: u, snap: snap() }); }
   const sh = hitPath(u, tolU); if (sh && act.has(sh.pi)) return Object.assign(base, { kind: 'seg', h: sh, snap: snap() });
   return Object.assign(base, { kind: 'box', h: sh }); }
-function moveGesture(g, p, e) { const u = toU(p[0], p[1]); if (!g.moved && Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]) < (e.pointerType === 'mouse' ? 3 : e.pointerType === 'pen' ? 6 : 10)) return; g.moved = true; if (window.CALM && tool !== 'move') CALM.drag(true);
+function moveGesture(g, p, e) { if (g.zm) { ZM.move(g, p); return; } const u = toU(p[0], p[1]); if (!g.moved && Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]) < (e.pointerType === 'mouse' ? 3 : e.pointerType === 'pen' ? 6 : 10)) return; if (!g.moved && e.pointerType === 'touch' && tool !== 'move' && Date.now() - g.t0 < HOLD_MS) { g.flick = true; return; } g.moved = true; if (window.CALM && tool !== 'move') CALM.drag(true);
   if (g.rs) { RS.move(g, p, u, e); return; }
   if (g.cn) { CN.move(g, p, u, e); return; }
   if (g.ta) { TA.move(g, p, u, e); return; }
@@ -536,6 +545,8 @@ function moveGesture(g, p, e) { const u = toU(p[0], p[1]); if (!g.moved && Math.
   if (g.kind === 'seg') { S.paths = BZ.clone(g.snap); const p2 = S.paths[g.h.pi]; BZ.bend(p2, g.h.k, g.h.t, u[0] - g.u0[0], u[1] - g.u0[1]); act = new Set([g.h.pi]); draw(); return; }
   if (g.kind === 'box') { overlay = { box: [g.u0, u] }; draw(); } }
 function endGesture(g, e) { overlay = null; const u = g.last || g.u0;
+  if (g.zm) { ZM.up(g, e); return; }
+  if (g.flick && !g.moved) { if (g.t4 && window.T4) T4.cancelG(g); draw(); return; } // a finger that landed and flicked away at once is not a tap
   if (g.rs) { RS.up(g, e); return; }
   if (g.cn) { CN.up(g, e); return; }
   if (g.ta) { TA.up(g, e); return; }

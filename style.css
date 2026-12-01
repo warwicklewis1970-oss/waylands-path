@@ -266,3 +266,35 @@ body.placing.place-opts #placePill{bottom:auto;top:8px}
 #placePill button{flex:1 1 auto}
 #placePill #plOpts{flex:0 0 52px}
 #toast{pointer-events:none}   /* v5.13: a message never blocks a finger on the design */
+/* ===== v5.14: nothing covers the drawing; big always-visible zoom bar; target zoom ===== */
+#toast{position:fixed;left:8px;right:8px;top:calc(var(--hdr) + 8px);bottom:auto;transform:none;max-width:none;width:fit-content;max-width:calc(100vw - 16px);padding:3px 10px;font-size:12.5px;line-height:1.3;border-radius:12px;opacity:.94;pointer-events:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#toast[hidden]{display:none}
+body.toasting .stats{visibility:hidden}
+body.working .stats,body.working .cutleg,body.working .bgbtn,body.working .modebanner{opacity:0;transition:opacity .08s}
+/* tool descriptions stay out of the panel until you tap the ? button */
+.t4h:not([id]){display:none}
+body.tool-help .t4h:not([id]){display:block}
+#helpTool{min-width:48px;font-size:18px;font-weight:800}
+#helpTool.on{background:var(--acc);color:#082522}
+#dockBar #helpTool{flex:0 0 48px}
+#zoomBar{display:flex;gap:6px;padding:6px 8px 0;background:var(--panel)}
+#zoomBar button{flex:1 1 0;min-width:0;min-height:52px;border-radius:12px;font-size:25px;font-weight:800;line-height:1;padding:2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#zoomBar button small{font-size:10.5px;font-weight:700;margin-top:1px}
+#zoomBar button:disabled{opacity:.4}
+#zoomBar #zmBtn{flex:1.5 1 0;background:#1f6f68;color:#fff;border:2px solid var(--acc)}
+#zoomBar #zmBtn.on{background:var(--acc);color:#082522;box-shadow:0 0 0 3px #fff inset}
+body.home #zoomBar{display:none}
+#quick{display:none!important}
+#zmTarget{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;z-index:6;pointer-events:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+#zmTarget[hidden]{display:none}
+body.zoomtool #stage{cursor:crosshair}
+#loupe{position:fixed;width:116px;height:116px;z-index:50;pointer-events:none;border-radius:50%;box-shadow:0 3px 12px rgba(0,0,0,.45)}
+#loupe[hidden]{display:none}
+.chk{display:flex;align-items:flex-start;gap:10px;font-size:15px;line-height:1.35;margin:6px 0}.chk input{width:24px;height:24px;flex:0 0 24px}
+#dockTitle{white-space:nowrap}
+#dockHandle{font-size:15px!important;padding:0 8px}
+body:not(.hand) .cutleg,body:not(.hand) .bgbtn,body.zoomtool .cutleg,body.zoomtool .bgbtn{display:none!important}
+/* the options never take more than half the screen (scroll inside); Undo/Redo/zoom and the Hide-tools bar stay put */
+#toolDock{max-height:50dvh;overflow-y:auto;overscroll-behavior:contain}
+#zoomBar{position:sticky;top:0;z-index:4;height:58px;box-sizing:border-box}
+#dockBar{position:sticky;top:58px;z-index:4}

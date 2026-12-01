@@ -8,16 +8,16 @@ window.CALM = (() => {
   const nm = t => NAMES[t] || t;
   function dockUI() {
     B.classList.toggle('dock-collapsed', st.collapsed);
-    const h = $('dockHandle'); if (h) { h.setAttribute('aria-expanded', String(!st.collapsed)); h.querySelector('.chev').textContent = st.collapsed ? '▴' : '▾'; $('dockTitle').textContent = st.collapsed ? 'Show tools' + (tool !== 'move' ? ' · ' + nm(tool) : '') : 'Hide tools'; }
+    const h = $('dockHandle'); if (h) { h.setAttribute('aria-expanded', String(!st.collapsed)); h.querySelector('.chev').textContent = st.collapsed ? '▴' : '▾'; $('dockTitle').textContent = st.collapsed ? (tool !== 'move' ? nm(tool) + ' · tools' : 'Show tools') : 'Hide tools'; }
   }
   function handUI() { const hb = $('handBtn'); if (hb) { hb.classList.toggle('on', tool === 'move'); hb.setAttribute('aria-pressed', String(tool === 'move')); } B.classList.toggle('hand', tool === 'move'); }
   function lockUI() { const lb = $('lockBtn'); if (lb) { lb.textContent = st.locked ? '🔒' : '🔓'; lb.classList.toggle('on', st.locked); lb.setAttribute('aria-pressed', String(st.locked)); lb.title = st.locked ? 'Locked: tap to unlock' : 'Lock: nothing can be changed until you unlock'; } B.classList.toggle('locked', st.locked); }
   function setCollapsed(v) { st.collapsed = !!v; put('wp-dock', st.collapsed ? '1' : '0'); dockUI(); }
   function setLocked(v) { st.locked = !!v; put('wp-lock', st.locked ? '1' : '0'); if (st.locked) { if (st.place) cancelPlace(true); if (tool !== 'move') setTool('move'); } lockUI(); toast(st.locked ? '🔒 Locked: the drawing cannot be changed. Tap 🔒 again to edit.' : '🔓 Unlocked. Pick a tool to edit.', 2600); }
   function blocked(t) { if (st.locked && t !== 'move') { toast('🔒 Locked: tap 🔒 to unlock before you edit.', 2400); return true; } return false; }
-  function onTool(t, prev) { handUI(); dockUI(); if (st.place && !((st.place.kind === 'clone' && t === 'clone') || ((st.place.kind === 'shape' || st.place.kind === 'shapedraw') && t === 'shapes'))) endPlace(); }
+  function onTool(t, prev) { handUI(); dockUI(); if (window.ZM) { ZM.onTool(t); ZM.onToolHelp(t); } if (st.place && !((st.place.kind === 'clone' && t === 'clone') || ((st.place.kind === 'shape' || st.place.kind === 'shapedraw') && t === 'shapes'))) endPlace(); }
   // ---- the panel steps aside while you drag ----
-  function drag(on) { if (on) { clearTimeout(st.dragT); st.dragT = null; if (tool !== 'move') B.classList.add('dock-drag'); } else if (B.classList.contains('dock-drag')) { clearTimeout(st.dragT); st.dragT = setTimeout(() => { st.dragT = null; B.classList.remove('dock-drag'); }, 1200); } }
+  function drag(on) { if (on) { clearTimeout(st.dragT); st.dragT = null; if (tool !== 'move') B.classList.add('dock-drag'); } else if (B.classList.contains('dock-drag')) { clearTimeout(st.dragT); const stay = tool === 'rub' || tool === 'draw'; st.dragT = setTimeout(() => { st.dragT = null; B.classList.remove('dock-drag'); if (stay && !st.collapsed) { st.collapsed = true; dockUI(); } }, stay ? 0 : 1200); } }   // v5.14: after you start erasing or drawing the options stay out of the way (▴ Show tools brings them back)
   // ---- Place mode ----
   const mark = () => ({ top: undoSt.length ? undoSt[undoSt.length - 1] : null });
   const placing = kind => !!(st.place && (!kind || st.place.kind === kind));
@@ -39,7 +39,7 @@ window.CALM = (() => {
     ['pointerdown', 'keydown', 'input', 'click'].forEach(ev => window.addEventListener(ev, act, true));
     window.addEventListener('pointerup', () => drag(false), true); window.addEventListener('pointercancel', () => drag(false), true);
     $('dockHandle').onclick = () => setCollapsed(!st.collapsed);
-    $('handBtn').onclick = () => { if (st.place) cancelPlace(true); if (tool !== 'move') setTool('move'); handUI(); };
+    $('handBtn').onclick = () => { if (window.ZM) ZM.exit(); if (st.place) cancelPlace(true); if (tool !== 'move') setTool('move'); handUI(); };
     $('lockBtn').onclick = () => setLocked(!st.locked);
     $('qUndo').onclick = () => { undo(); }; $('qRedo').onclick = () => { redo(); };
     $('plDone').onclick = donePlace; $('plCancel').onclick = () => cancelPlace(false); $('plOpts').onclick = () => B.classList.toggle('place-opts');
