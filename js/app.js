@@ -1,6 +1,6 @@
 // Waylands Path v4 - app: open a line drawing or SVG, trace, edit Bezier paths (simple Inkscape-style node tool), laser export, save.
 'use strict';
-const APP_VERSION = 'v5.14';
+const APP_VERSION = 'v5.15';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -180,11 +180,12 @@ async function retrace(record = true) { if (!srcImg) return; const seq = ++trace
   if (keepUC.length) { for (const k of keepUC) { const kb = BZ.bbox([k]), m = S.paths.findIndex(q => !q.cut && q.z && (b => Math.abs(b.x0 - kb.x0) + Math.abs(b.y0 - kb.y0) + Math.abs(b.x1 - kb.x1) + Math.abs(b.y1 - kb.y1) < 4)(BZ.bbox([q]))); if (m >= 0) S.paths.splice(m, 1); S.paths.push(k); } toast(`Traced again - your ${keepUC.length} cut out${keepUC.length > 1 ? 's were' : ' was'} kept`, 3500); }
   const nc = r.paths.filter(p => p.cut).length;
   if (r.mode === 'photo') $('traceInfo').innerHTML = `Photo: ${r.paths.length} lines, ${r.nodes} points. Fewer lines: lower <b>Detail</b> or raise <b>Ignore small bits</b>. Wobbly: raise <b>Smoothness</b>. Then tidy up with Eraser, Clear space and Draw over the faint photo. No cut line is added for a photo - for a cut-out shape use <b>⬡ Add shape</b> (or Make cut in Size &amp; cut).`; else
+  if (r.engine === 'sharp') $('traceInfo').innerHTML = `<b>Sharp trace</b>: ${r.paths.length - nc} lines, ${r.nodes} points. Straight lines are dead straight, corners stay sharp, thick strokes are traced round the edge and thin pen lines become one clean line down the middle. ${r.thickPaths ? r.thickPaths + ' thick shape' + (r.thickPaths > 1 ? 's' : '') + (r.thinLines ? ', ' : '. ') : ''}${r.thinLines ? r.thinLines + ' thin line' + (r.thinLines > 1 ? 's' : '') + '. ' : ''}${nc ? 'Red cut line found round the design.' : '<span class="warn">No outside edge found.</span>'} Not what you wanted? Try <b>Outline</b> / <b>Centre line</b> / <b>Previous tracer</b> / <b>Old tracer</b> above, or <b>Keep as picture</b> to etch the picture as it is. Detail: higher keeps tiny bits.`; else
   if (r.engine === 'exact' || r.engine === 'centre') $('traceInfo').innerHTML = (r.engine === 'exact'
       ? `<b>Exact outline</b>: ${r.paths.length - nc} lines, ${r.nodes} points. Every edge is placed to a fraction of a pixel, corners stay sharp and curves stay smooth. ${r.aliased ? 'This picture has hard, stair-stepped edges (a small or low-quality picture), so the steps were smoothed out. A bigger or sharper picture traces even better. ' : ''}${r.darkBg ? 'Light shapes on a dark background. ' : ''}${nc ? 'Red cut line found round the design.' : '<span class="warn">No outside edge found.</span>'}${r.parts > 1 ? ' The separate parts are joined by one cut line.' : ''}`
       : `<b>Centre line</b>: ${r.paths.length} lines, ${r.nodes} points - one line down the middle of every pen stroke (best for hair-thin drawings, where an outline would be a double line).`)
     + ` Not what you wanted? Use <b>Outline</b> / <b>Centre line</b> / <b>Old tracer</b> above. Detail: higher keeps tiny bits and traces tighter.`;
-  else if (S.trace.engine === 'auto' && r.clean === false && r.mode !== 'photo') $('traceInfo').innerHTML = `This picture is not clean black-and-white (it has grey shading or paper in it), so the <b>older tracer</b> was used. ${r.paths.length - nc} lines, ${r.nodes} points. To force the new exact tracer tap <b>Outline</b>.`;
+  else if (r.engine === 'classic' && (S.trace.engine === 'auto' || S.trace.engine === 'v512') && r.mode !== 'photo') $('traceInfo').innerHTML = `This picture has grey shading or is a photograph (not line art), so the <b>older tracer</b> was used. ${r.paths.length - nc} lines, ${r.nodes} points. To force the new sharp tracer tap <b>Sharp</b>.`;
   else
   $('traceInfo').innerHTML = `${r.paths.length - nc} lines, ${r.nodes} points, drawn line ≈ ${f1(r.lw)} px wide. ${r.darkBg ? 'Auto: light shapes on a dark background (if that is wrong, tap <b>Dark lines on light paper</b>).' : r.mode === 'light' ? 'Light lines on dark.' : r.mode === 'normal' ? 'Dark lines on light paper.' : 'Auto: dark lines on light paper.'} ${nc ? 'Red cut line found around the design.' : '<span class="warn">No outside edge found.</span>'}${r.solids ? ` ${r.solids} solid dark shape${r.solids > 1 ? 's' : ''} (windows, hinges…) traced round the edge.` : ''}${r.gaps ? ` Closed ${r.gaps} small gap${r.gaps > 1 ? 's' : ''}.` : ''}${r.parts > 1 ? ` <span class="warn">${r.parts - 1} part(s) sit apart from the main design and are outside the cut line.</span>` : ''}`;
   // photos: no automatic cut line (on a busy photo it would cut many small holes) - add a shape or Make cut by choice
@@ -204,8 +205,12 @@ async function openFile(file, kind = 'line') { if (!file) return;
     const el = await loadImage(file), alphaOk = /png|gif|webp/i.test(file.type);
     // v5.12: a clean black-and-white picture keeps up to 2400 px (the exact tracer uses every pixel); anything else stays at 1600 px as before
     const draw = lim => { const sc = Math.min(1, lim / Math.max(el.width, el.height)), w = Math.max(1, Math.round(el.width * sc)), h = Math.max(1, Math.round(el.height * sc)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (!alphaOk) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); } g.drawImage(el, 0, 0, w, h); return { c, w, h, g }; };
-    let cv = draw(Math.max(el.width, el.height) > 1600 && kind !== 'photo' && engPref !== 'classic' ? 2400 : 1600), pngOut = alphaOk;
-    if (kind !== 'photo' && engPref !== 'classic') { let clean = false; try { const d0 = cv.g.getImageData(0, 0, cv.w, cv.h); clean = T.isClean({ data: d0.data, w: cv.w, h: cv.h }).clean; } catch (e) { /* */ } if (clean) pngOut = true; else if (Math.max(cv.w, cv.h) > 1600) cv = draw(1600); }
+    // v5.15: the picture is no longer squeezed or re-compressed on the way in. Line art keeps up to 3000 px and is stored lossless (PNG); only the Old tracer and shaded photos keep the smaller 1600 px / JPEG copy
+    let cv = draw(1600), pngOut = alphaOk, big = Math.max(el.width, el.height) > 1600;
+    if (kind !== 'photo' && engPref !== 'classic') { let keep = false;
+      if (engPref === 'sharp') keep = true;
+      else { try { const d0 = cv.g.getImageData(0, 0, cv.w, cv.h), im0 = { data: d0.data, w: cv.w, h: cv.h }; keep = engPref === 'auto' ? T.isLineArt(im0).ok : T.isClean(im0).clean; } catch (e) { /* */ } }
+      if (keep) { pngOut = true; if (big) cv = draw(engPref === 'auto' || engPref === 'sharp' ? 3000 : 2400); } }
     const { c, w, h } = cv, url = c.toDataURL(pngOut ? 'image/png' : 'image/jpeg', 0.92);
     startProject(name); S.trace.engine = engPref; S.trace.kind = kind === 'photo' ? 'photo' : 'line'; if (S.trace.kind === 'photo') { S.trace.photo = photoLast(); S.showPhoto = true; } traceKindUI(); syncInputs();
     S.src = { kind: 'image', w, h, url }; $('sec-trace').hidden = false; await setSource(url); $('srcInfo').textContent = `${file.name} · ${w} × ${h} px.`;
@@ -253,7 +258,19 @@ function syncInputs() { $('nameBtn').textContent = (S.name || 'Untitled') + ' �
   $('cutOn').checked = S.cutOn; $('cutOff').value = S.cutOff; $('cutTight').value = S.cutTight || 8; $('cutTightOut').textContent = S.cutTight || 8; $('gapMm').value = S.gapMm; $('shortMm').value = S.shortMm; $('sec-trace').hidden = !(S.src && S.src.kind === 'image'); lzUI(); cutInfo(); }
 // v5.12 how the picture is read: Auto (exact outline for clean black-and-white, centre line for hair-thin pen lines), Outline, Centre line, or the older tracer
 let engPref = 'auto', lastTr = null;
-function traceEngineUI() { const e = S.trace.engine || 'classic'; document.querySelectorAll('[data-teng]').forEach(b => b.classList.toggle('on', b.dataset.teng === e)); if ($('faintRow')) $('faintRow').hidden = e === 'exact' || e === 'centre'; }
+// v5.15 Keep as picture (no trace): etch the original picture untouched, as a raster (Line To Line), instead of tracing it
+function picCanvas() { if (!srcEl && !srcImg) return null; const wmm = S.widthMm, pxmm = 10, pw = Math.max(1, Math.round(wmm * pxmm)), ph = Math.max(1, Math.round(wmm * pxmm * S.src.h / S.src.w)), c = document.createElement('canvas'); c.width = pw; c.height = ph; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, pw, ph); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  // shrink in halves so a big picture is averaged, not skipped
+  let cur = srcEl; if (cur) { let cw = S.src.w, ch = S.src.h; while (cw / 2 > pw && ch / 2 > ph) { const t = document.createElement('canvas'); cw = Math.round(cw / 2); ch = Math.round(ch / 2); t.width = cw; t.height = ch; const tg = t.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.fillStyle = '#fff'; tg.fillRect(0, 0, cw, ch); tg.drawImage(cur, 0, 0, cw, ch); cur = t; } g.drawImage(cur, 0, 0, pw, ph); }
+  return { c, g, pw, ph, wmm, hmm: ph / pxmm }; }
+function pictureBuild() { const P = picCanvas(); if (!P) throw new Error('Open a picture first.'); const b = burnOf('engrave'), d = P.g.getImageData(0, 0, P.pw, P.ph).data, bb = { P: b.P, F: b.F, passes: b.passes, mode: 'ltl' };
+  const name = LZ.safeName ? LZ.safeName(S.name || 'picture') : (S.name || 'picture').replace(/[^\w.-]+/g, '-'), file = `${name}-picture-LTL.nc`;
+  return { file, data: LZ.pictureG(d, P.pw, P.ph, bb, smax(), S.name || 'picture', 10), wmm: P.wmm, hmm: P.hmm, b: bb, P }; }
+function savePicture() { let o; try { o = pictureBuild(); } catch (e) { toast(e.message || String(e), 3500); return; } download(new Blob([o.data], { type: 'text/plain' }), o.file);
+  $('exOut').innerHTML = `<div class="ok">${esc(o.file)} saved to Downloads - the picture itself, not traced.</div><div class="hint">${f1(o.wmm)} × ${f1(o.hmm)} mm, Line To Line, ${o.b.P}% power at F${o.b.F}${o.b.passes > 1 ? ' × ' + o.b.passes : ''}. Dark parts burn, white is skipped, greys burn lighter. 0,0 is the bottom-left corner of the picture. In LaserGRBL: File › Open File › pick the .nc › Start. Do a small test burn first - a picture takes much longer to engrave than a line drawing.</div>`; toast('Picture saved - not traced'); }
+function keepPicture() { if (!srcImg) { toast('Open a picture first.'); return; } $('exOut').innerHTML = ''; openSec('sec-export', true); savePicture(); }
+document.querySelectorAll('[data-keeppic]').forEach(b => b.onclick = keepPicture);
+function traceEngineUI() { const e = S.trace.engine || 'classic'; document.querySelectorAll('[data-teng]').forEach(b => b.classList.toggle('on', b.dataset.teng === e)); if ($('faintRow')) $('faintRow').hidden = e === 'exact' || e === 'centre' || e === 'sharp'; }
 document.querySelectorAll('[data-teng]').forEach(b => b.onclick = () => { S.trace.engine = engPref = b.dataset.teng; traceEngineUI(); traceSoon(); });
 $('detail').addEventListener('input', e => { S.trace.detail = +e.target.value; $('detailOut').textContent = S.trace.detail; traceSoon(); });
 $('corners').addEventListener('input', e => { S.trace.corners = +e.target.value; $('cornersOut').textContent = S.trace.corners; traceSoon(); });

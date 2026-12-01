@@ -463,7 +463,7 @@ const T = (() => {
     if (!cand.length) return { pts: p, forced: [] };
     const k0 = Math.max(2, Math.round((1.3 + 2.2 * bl) * u / step)), k1 = Math.max(k0 + 4, Math.round((4.5 + 3 * bl) * u / step)), maxShift = (2.8 + 2 * bl) * u, rep = new Map(), kill = new Uint8Array(n), forced = [];
     for (const i of cand) { const near = cand.some(j => j !== i && Math.min(Math.abs(j - i), n - Math.abs(j - i)) < k1 + k0); if (near) continue;
-      const A = [], B = []; for (let j = k0; j <= k1; j++) { A.push(p[(i - j + n) % n]); B.push(p[(i + j) % n]); }
+      const A = [], B = []; for (let j = k0; j <= k1; j++) { A.push(p[(((i - j) % n) + n) % n]); B.push(p[(i + j) % n]); }
       const la = fitLine(A), lb = fitLine(B); if (la.rms > 0.28 * u + 0.25 || lb.rms > 0.28 * u + 0.25) continue;
       const det = la.d[0] * lb.d[1] - la.d[1] * lb.d[0]; if (Math.abs(det) < 0.2) continue;
       const t = ((lb.c[0] - la.c[0]) * lb.d[1] - (lb.c[1] - la.c[1]) * lb.d[0]) / det, M = [la.c[0] + la.d[0] * t, la.c[1] + la.d[1] * t];
@@ -535,15 +535,196 @@ const T = (() => {
       const p = BZ.fromPolyline(smooth(q, c.closed), { tol, lineTol: tol * 1.2, arm, corner, smooth: arm * 0.4, minStraight: 8 * px, closed: c.closed, forced: [] }); if (!p) continue; paths.push(p); }
     for (const p of paths) for (const nd of p.n) { nd.x *= back; nd.y *= back; if (nd.i) nd.i = [nd.i[0] * back, nd.i[1] * back]; if (nd.o) nd.o = [nd.o[0] * back, nd.o[1] * back]; }
     return { paths, lw: lwSrc / P.sc, darkBg, mode: invert ? (darkBg ? 'auto' : 'light') : mode, parts: 1, w: img.w, h: img.h, ms: Date.now() - t0, gaps, nodes: BZ.countNodes(paths), cutNodes: 0, solids: 0, engine: 'centre', clean: S.clean, up: u, dbg: null }; }
+  // =====================================================================================================================
+  // v5.15 SHARP - a tracer that keeps straight lines straight, corners sharp and misses nothing.
+  //   * every stroke is measured: hair-thin pen lines (< ~2.7 px) get ONE centre line, thicker strokes and filled shapes get their exact outline
+  //   * both kinds are rebuilt from straight pieces: lines are fitted to the real pixels (sub-pixel), joined by their intersections (true corners),
+  //     near-horizontal / vertical lines are made exactly horizontal / vertical; only genuinely curved runs become curves
+  //   * nothing is filtered away at Detail 10; lower Detail simplifies (bigger tolerance, short bits dropped)
+  // =====================================================================================================================
+  const bil = (f, w, h, x, y) => { x -= 0.5; y -= 0.5; const x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0, X0 = clamp(x0, 0, w - 1), X1 = clamp(x0 + 1, 0, w - 1), Y0 = clamp(y0, 0, h - 1) * w, Y1 = clamp(y0 + 1, 0, h - 1) * w;
+    return (f[Y0 + X0] * (1 - tx) + f[Y0 + X1] * tx) * (1 - ty) + (f[Y1 + X0] * (1 - tx) + f[Y1 + X1] * tx) * ty; };
+  const erC = (m, w, h) => { const o = new Uint8Array(w * h); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; o[i] = m[i] & m[i - 1] & m[i + 1] & m[i - w] & m[i + w]; } return o; };
+  const diC = (m, w, h) => { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; o[i] = m[i] | (x > 0 ? m[i - 1] : 0) | (x < w - 1 ? m[i + 1] : 0) | (y > 0 ? m[i - w] : 0) | (y < h - 1 ? m[i + w] : 0); } return o; };
+  // ink field: 1 = full ink, 0 = paper (light, evened out, polarity decided)
+  function inkField(img, opts) { const P = prep(img, 3000), w = P.w, h = P.h; let g0 = grey(P.d, w, h);
+    const bd = []; for (let x = 0; x < w; x += 3) { bd.push(g0[x], g0[(h - 1) * w + x]); } for (let y = 0; y < h; y += 3) { bd.push(g0[y * w], g0[y * w + w - 1]); } bd.sort((a, b) => a - b); const med = bd[bd.length >> 1] || 1;
+    if (med > 0.3) { const bg = paperBg(g0, w, h); let lo = 9, hi = 0; for (let i = 0; i < bg.length; i += 97) { lo = Math.min(lo, bg[i]); hi = Math.max(hi, bg[i]); }
+      if (hi - lo > 0.07 || hi < 0.8) { const o = new Float32Array(g0.length); for (let i = 0; i < o.length; i++) o[i] = Math.min(1, g0[i] / Math.max(0.05, bg[i])); g0 = o; } }
+    const S = bwStats(g0, w, h); let ring = 0, rn = 0; const lv = S.level;
+    for (let x = 0; x < w; x++) { ring += (g0[x] < lv) + (g0[(h - 1) * w + x] < lv); rn += 2; } for (let y = 1; y < h - 1; y++) { ring += (g0[y * w] < lv) + (g0[y * w + w - 1] < lv); rn += 2; }
+    const mode = opts.mode === 'normal' || opts.mode === 'light' ? opts.mode : opts.mode === 'auto' ? 'auto' : opts.invert ? 'light' : 'auto', darkBg = mode === 'auto' && ring / rn > 0.6 && S.dark > 0.4, invert = mode === 'light' || darkBg;
+    const f0 = invert ? g0.map(v => 1 - v) : g0; let inkV = invert ? 1 - S.hi : S.lo; const paperV = invert ? 1 - S.lo : S.hi; { const pq = percentile(f0, 0.004); if (pq < inkV && paperV - pq > 0.2) inkV = pq; }
+    const den = Math.max(0.1, paperV - inkV), d = new Float32Array(f0.length);
+    for (let i = 0; i < d.length; i++) d[i] = clamp((paperV - f0[i]) / den, 0, 1);
+    return { d, w, h, sc: P.sc, S, invert, darkBg, mode: invert ? (darkBg ? 'auto' : 'light') : mode, aliased: S.soft < 0.25 }; }
+  // measure every skeleton edge's pen width and split the ink into "thick" (outline) and "thin" (centre line) parts
+  function splitInk(d, w, h, thr, dbgW) { const N = w * h, M = new Uint8Array(N), Mh = new Uint8Array(N); let any = 0; for (let i = 0; i < N; i++) { M[i] = d[i] > 0.4 ? 1 : 0; Mh[i] = d[i] > 0.5 ? 1 : 0; any |= M[i]; }
+    if (!any) return { thick: null, thin: d, nThick: 0, nThin: 0, W: 0, Wthin: 1.5 };
+    const thinW = [], Sk = M.slice(); thin(Sk, w, h); tidySkeleton(Sk, w, h); const gr = skelGraph(Sk, w, h), kind = new Uint8Array(N), widths = [];   // kind: 1 thin skeleton, 2 thick skeleton
+    let nThick = 0, nThin = 0; const dg = degrees(gr);
+    const EL = [];
+    for (const e of gr.edges) { const p = e.pts, n = p.length, ws = [], k0 = n > 8 ? 2 : 0;
+      for (let i = k0; i < n - k0; i++) { const a = p[Math.max(0, i - 2)], b = p[Math.min(n - 1, i + 2)], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty); if (tl < 1e-6) continue; const nx = -ty / tl, ny = tx / tl; let s = bil(d, w, h, p[i][0], p[i][1]);
+        for (const sg of [-1, 1]) for (let t = 0.5; t <= 7; t += 0.5) { const v = bil(d, w, h, p[i][0] + nx * t * sg, p[i][1] + ny * t * sg); if (v < 0.08) break; s += v; }
+        ws.push(s * 0.5); }
+      if (!ws.length) continue; ws.sort((a, b) => a - b); const W = ws[ws.length >> 1], short = n < 9, isThick = short ? (W >= thr + 0.7 && dg[e.a] === 1 && dg[e.b] === 1) : W >= thr; if (short && !isThick) continue; EL.push({ p, n, W, isThick, short }); }
+    for (const { p, n, W, isThick } of EL) { if (dbgW) dbgW.push([Math.round(p[n >> 1][0]), Math.round(p[n >> 1][1]), n, +W.toFixed(2)]); if (n >= 6) widths.push([W, n]); if (isThick) nThick += n; else { nThin += n; thinW.push([W, n]); }
+      for (const q of p) { const x = Math.floor(q[0]), y = Math.floor(q[1]); if (x >= 0 && y >= 0 && x < w && y < h) kind[y * w + x] = isThick ? 2 : 1; } }
+    const wmed = a => { a.sort((x, y) => x[0] - y[0]); let t = 0, c = 0; for (const x of a) t += x[1]; for (const x of a) { c += x[1]; if (c >= t / 2) return x[0]; } return 1.5; }, Wthin = clamp(wmed(thinW), 1, 2.7);
+    if (!nThick) return { thick: null, thin: d, nThick: 0, nThin, W: 0, Wthin };
+    // thick body = ink at least 3 px wide, only the pieces that belong to a thick stroke
+    let T0 = diC(erC(Mh, w, h), w, h); const c = comps(T0, w, h, 0), keep = new Uint8Array(c.sizes.length);
+    for (let i = 0; i < N; i++) if (kind[i] === 2 && T0[i]) keep[c.lab[i]] = 1; for (let i = 0; i < N; i++) if (kind[i] === 2 && !T0[i]) { for (const o of [-1, 1, -w, w]) if (T0[i + o]) keep[c.lab[i + o]] = 1; }
+    const has1 = new Uint8Array(c.sizes.length), seen = new Uint8Array(c.sizes.length); for (let i = 0; i < N; i++) if (T0[i]) { seen[c.lab[i]] = 1; if (kind[i] === 1) has1[c.lab[i]] = 1; } for (let k = 0; k < keep.length; k++) if (seen[k] && !has1[k]) keep[k] = 1;   // solid blobs (dots, stars, diamonds) have no skeleton edge of their own
+    const body = new Uint8Array(N); for (let i = 0; i < N; i++) if (T0[i] && keep[c.lab[i]]) body[i] = 1; const bodyD = diC(body, w, h);
+    // nearest-stroke labelling of the remaining ink (thin lines keep their own pixels, thick strokes theirs)
+    const lab = new Uint8Array(N), q = new Int32Array(N); let qh = 0, qt = 0; for (let i = 0; i < N; i++) if (kind[i]) { lab[i] = kind[i]; q[qt++] = i; }
+    while (qh < qt) { const p = q[qh++], x = p % w, y = (p / w) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const j = ny * w + nx; if (lab[j] || d[j] <= 0.06) continue; lab[j] = lab[p]; q[qt++] = j; } }
+    const tk = new Float32Array(N), tn = new Float32Array(N); for (let i = 0; i < N; i++) { const isT = body[i] || lab[i] === 2 || (bodyD[i] && !(lab[i] === 1 && d[i] >= 0.5)); if (d[i] > 0) { if (isT) tk[i] = d[i]; else tn[i] = d[i]; } }
+    widths.sort((a, b) => a[0] - b[0]); let tot = 0, acc = 0; for (const x of widths) tot += x[1]; let Wm = 0; for (const x of widths) { acc += x[1]; if (acc >= tot / 2) { Wm = x[0]; break; } }
+    return { thick: tk, thin: tn, nThick, nThin, W: Wm, Wthin }; }
+  // ---- fit one centre-line chain with straight pieces + curves ----
+  const isect = (A, B) => { const det = A.d[0] * B.d[1] - A.d[1] * B.d[0]; if (Math.abs(det) < 0.05) return null; const t = ((B.c[0] - A.c[0]) * B.d[1] - (B.c[1] - A.c[1]) * B.d[0]) / det; return [A.c[0] + A.d[0] * t, A.c[1] + A.d[1] * t]; };
+  const projOn = (L, q) => { const t = (q[0] - L.c[0]) * L.d[0] + (q[1] - L.c[1]) * L.d[1]; return [L.c[0] + L.d[0] * t, L.c[1] + L.d[1] * t]; };
+  const angB = (A, B) => Math.acos(Math.min(1, Math.abs(A.d[0] * B.d[0] + A.d[1] * B.d[1]))) * 180 / Math.PI;
+  const perp = (L, q) => Math.abs((q[0] - L.c[0]) * -L.d[1] + (q[1] - L.c[1]) * L.d[0]);
+  // P: points (source px), rel: 1 = trustworthy (away from junctions). Returns BZ-style nodes or null.
+  function fitChain(P, rel, closed, o) { const n = P.length; if (n < 2) return null; const tau = o.tau, lw = o.lw; let P2 = P, R2 = Array.from(rel), wrapGap = false;
+    if (closed) { let s = -1; for (let i = 0; i < n; i++) if (!rel[i]) { s = i; break; }
+      if (s >= 0) { P2 = P.slice(s).concat(P.slice(0, s)); R2 = Array.from(rel.slice(s)).concat(Array.from(rel.slice(0, s))); wrapGap = true; }
+      else { let bi = 0, bd = -1; for (let i = 0; i < n; i++) { const dd = D(P[i], P[0]); if (dd > bd) { bd = dd; bi = i; } } P2 = P.slice(bi).concat(P.slice(0, bi)); P2.push(P2[0]); R2 = new Array(P2.length).fill(1); } }
+    const m = P2.length, runs = []; for (let i = 0; i < m;) { if (!R2[i]) { i++; continue; } let j = i; while (j + 1 < m && R2[j + 1]) j++; runs.push([i, j]); i = j + 1; }
+    if (!runs.length) return null;
+    const segs = []; runs.forEach((r, ri) => { let br = [r[0], r[1]], st = [[r[0], r[1]]];
+      if (closed && !wrapGap && r[0] === 0 && r[1] === m - 1) { let fm = 1, fd = -1; for (let i = 1; i < m - 1; i++) { const dd = D(P2[i], P2[0]); if (dd > fd) { fd = dd; fm = i; } } br = [0, fm, m - 1]; st = [[0, fm], [fm, m - 1]]; }
+      while (st.length) { const [a, b] = st.pop(); if (b - a < 2) continue; let mx = -1, mi = -1; const A = P2[a], B = P2[b], vx = B[0] - A[0], vy = B[1] - A[1], L = Math.hypot(vx, vy) || 1;
+        for (let i = a + 1; i < b; i++) { const e = Math.abs((P2[i][0] - A[0]) * vy - (P2[i][1] - A[1]) * vx) / L; if (e > mx) { mx = e; mi = i; } } if (mx > tau) { br.push(mi); st.push([a, mi], [mi, b]); } }
+      br.sort((x, y) => x - y); for (let k = 0; k + 1 < br.length; k++) segs.push({ rg: [[br[k], br[k + 1]]], run: ri }); });
+    const joint = (i, side) => { const j = side ? i + 1 : i - 1; if (j >= 0 && j < segs.length) return segs[j].run === segs[i].run ? 1 : 2; if (!closed) return 0; return wrapGap ? 2 : 1; };
+    const trimOf = t => t === 1 ? lw * 0.9 + 0.6 : t === 2 ? 0.3 : 0;
+    const ptsOf = s => { const out = []; for (const [a, b] of s.rg) for (let k = a; k <= b; k++) out.push(P2[k]); return out; };
+    const fitSeg = i => { const s = segs[i], pp = ptsOf(s), t0 = trimOf(joint(i, 0)), t1 = trimOf(joint(i, 1)); let tot = 0; const c = [0]; for (let k = 1; k < pp.length; k++) { tot += D(pp[k], pp[k - 1]); c.push(tot); }
+      let sel = pp; if (t0 || t1) { const q = pp.filter((_, k) => c[k] >= t0 && c[k] <= tot - t1); if (q.length >= 3 && tot - t0 - t1 >= 1.2) sel = q; }
+      s.pp = pp; s.first = pp[0]; s.last = pp[pp.length - 1]; s.len = D(s.first, s.last); s.line = sel.length >= 2 ? fitLine(sel) : { c: pp[0], d: [1, 0], rms: 0 }; if (sel.length === 2 || s.len < 1e-6) { const v = [s.last[0] - s.first[0], s.last[1] - s.first[1]], l = Math.hypot(v[0], v[1]) || 1; s.line = { c: [(s.first[0] + s.last[0]) / 2, (s.first[1] + s.last[1]) / 2], d: [v[0] / l, v[1] / l], rms: 0 }; } };
+    segs.forEach((_, i) => fitSeg(i));
+    const cutL = lw * 2 + 2.5; let guard = 0, ch = true;
+    while (ch && guard++ < 80) { ch = false;
+      for (let i = 0; i + 1 < segs.length && !ch; i++) { const s = segs[i], t = segs[i + 1];
+        if (s.len < 2 || t.len < 2) continue; if (angB(s.line, t.line) < 6) { const comb = s.pp.concat(t.pp), tl = fitLine(comb); let mxd = 0; for (const q of comb) mxd = Math.max(mxd, perp(tl, q)); if (mxd <= tau * 1.5) { segs.splice(i, 2, { rg: s.rg.concat(t.rg), run: s.run }); fitSeg(i); if (i > 0) fitSeg(i - 1); if (i + 1 < segs.length) fitSeg(i + 1); ch = true; } } }
+      for (let i = 1; i + 1 < segs.length && !ch; i++) for (const k of [1, 2, 3]) { if (i + k >= segs.length) break; let tot = 0, same = true; for (let q = 0; q < k; q++) { tot += segs[i + q].len; if (segs[i + q].run !== segs[i - 1].run || segs[i + q].run !== segs[i + k].run) same = false; }
+        const pv = segs[i - 1], nx = segs[i + k]; if (!same || tot > cutL * (k === 1 ? 1 : k === 2 ? 1.3 : 1.6) || pv.len < 3 || nx.len < 3 || angB(pv.line, nx.line) < 20) continue;
+        segs.splice(i, k); fitSeg(i - 1); fitSeg(i); ch = true; break; } }
+    // snap to exact horizontal / vertical where the pixels allow it
+    for (const s of segs) { if (s.len < 6) continue; const L = s.line, ax = Math.abs(L.d[1]) < Math.abs(L.d[0]) ? [1, 0] : [0, 1], ang = Math.acos(Math.min(1, Math.abs(L.d[0] * ax[0] + L.d[1] * ax[1]))) * 180 / Math.PI; if (ang > o.snapDeg) continue;
+      let mxd = 0; for (const q of s.pp) mxd = Math.max(mxd, perp({ c: L.c, d: ax }, q)); if (mxd <= tau * 1.4 + 0.12) s.line = { c: L.c, d: ax, rms: L.rms }; }
+    for (const s of segs) if ((s.last[0] - s.first[0]) * s.line.d[0] + (s.last[1] - s.first[1]) * s.line.d[1] < 0) s.line = { c: s.line.c, d: [-s.line.d[0], -s.line.d[1]], rms: s.line.rms };
+    // curves: runs of short pieces turning the same way by small angles
+    const turn = (A, B) => Math.atan2(A.d[0] * B.d[1] - A.d[1] * B.d[0], A.d[0] * B.d[0] + A.d[1] * B.d[1]) * 180 / Math.PI, cur = new Array(segs.length).fill(0);
+    for (let i = 0; i + 2 < segs.length;) { const minC = Math.max(4, lw * 2.5); if (segs[i].len > o.curveLen || segs[i].len < minC) { i++; continue; } let j = i, sgn = 0; while (j + 1 < segs.length && segs[j + 1].len <= o.curveLen && segs[j + 1].len >= minC && segs[j + 1].run === segs[i].run) { const t = turn(segs[j].line, segs[j + 1].line); if (Math.abs(t) > 42) break; if (Math.abs(t) > 3) { if (sgn && Math.sign(t) !== sgn) break; sgn = Math.sign(t); } j++; }
+      if (j - i >= 2 && sgn) { for (let k = i; k <= j; k++) cur[k] = 1; i = j + 1; } else i++; }
+    // items
+    const items = []; for (let i = 0; i < segs.length;) { if (cur[i]) { let j = i; while (j + 1 < segs.length && cur[j + 1]) j++; const pts = []; for (let k = i; k <= j; k++) for (const q of segs[k].pp) if (!pts.length || D(pts[pts.length - 1], q) > 1e-9) pts.push(q); items.push({ curve: pts, first: pts[0], last: pts[pts.length - 1], t0: joint(i, 0), t1: joint(j, 1) }); i = j + 1; }
+      else { items.push({ line: segs[i].line, first: segs[i].first, last: segs[i].last, t0: joint(i, 0), t1: joint(i, 1) }); i++; } }
+    const N = items.length; if (!N) return null;
+    const vert = (A, B, type) => { if (A.line && B.line) { const ang = angB(A.line, B.line), I = ang >= 6 ? isect(A.line, B.line) : null, jm = type === 2 ? lw * 3 + 6 : lw * 2 + 2.5;
+        if (I && D(I, A.last) <= jm && D(I, B.first) <= jm) return [I]; const a = projOn(A.line, A.last), b = projOn(B.line, B.first); return D(a, b) < 0.25 ? [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]] : [a, b]; }
+      if (A.line) return [projOn(A.line, B.first)]; if (B.line) return [projOn(B.line, A.last)]; return [[(A.last[0] + B.first[0]) / 2, (A.last[1] + B.first[1]) / 2]]; };
+    const wrap = closed && N >= 1, Jn = []; // joints
+    for (let k = 0; k <= N; k++) { if (k === 0) Jn.push(wrap ? vert(items[N - 1], items[0], items[0].t0) : [items[0].line ? projOn(items[0].line, items[0].first) : items[0].first]);
+      else if (k === N) Jn.push(wrap ? Jn[0] : [items[N - 1].line ? projOn(items[N - 1].line, items[N - 1].last) : items[N - 1].last]); else Jn.push(vert(items[k - 1], items[k], items[k].t0)); }
+    const mk = q => ({ x: q[0], y: q[1], i: null, o: null, s: 0 }), out = []; let pendIn = null;
+    for (let k = 0; k < N; k++) { const first = out.length; for (const q of Jn[k]) out.push(mk(q)); if (pendIn && out[first]) { out[first].i = pendIn; pendIn = null; } const it = items[k];
+      if (it.curve) { const a = out[out.length - 1], b = Jn[k + 1][0], pp = it.curve.slice(); pp[0] = [a.x, a.y]; pp[pp.length - 1] = b;
+        const bp = pp.length >= 4 ? BZ.fromPolyline(pp, { closed: false, tol: tau * 1.1, lineTol: tau * 1.1, arm: 3, corner: 85, smooth: 0.6, minStraight: 1e6 }) : null;
+        if (bp && bp.n.length >= 2) { const bn = bp.n; a.o = bn[0].o; for (let q = 1; q < bn.length - 1; q++) out.push({ x: bn[q].x, y: bn[q].y, i: bn[q].i, o: bn[q].o, s: bn[q].s }); pendIn = bn[bn.length - 1].i; } } }
+    if (!wrap) { const first = out.length; for (const q of Jn[N]) out.push(mk(q)); if (pendIn && out[first]) out[first].i = pendIn; } else if (pendIn) out[0].i = pendIn;
+    const res = []; for (const nd of out) { const l = res[res.length - 1]; if (l && Math.abs(l.x - nd.x) < 1e-6 && Math.abs(l.y - nd.y) < 1e-6 && !l.o && !nd.i) { if (nd.o) l.o = nd.o; continue; } res.push(nd); }
+    if (wrap && res.length > 1) { const a = res[0], b = res[res.length - 1]; if (Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && !b.o) { if (b.i) a.i = b.i; res.pop(); } }
+    return res.length >= 2 ? { n: res, z: !!wrap } : null; }
+  // ---- thin pen lines: one centre line each ----
+  function thinTrace(td, w, h, o) { const detail = o.detail, big = Math.max(w, h); let u = clamp(Math.round(2400 / big), 2, 4); while (u > 1 && w * h * u * u > 5.2e6) u--;
+    const U = cubicUp(td, w, h, u), W = w * u, H = h * u, N = W * H, E = new Uint8Array(N); for (let i = 0; i < N; i++) E[i] = U[i] > 0.25 ? 1 : 0;
+    keepBig(E, W, H, u * u * (0.5 + (10 - detail) * 0.35)); thin(E, W, H); tidySkeleton(E, W, H);
+    const px = u, arm = 3 * px, minL = (9 - detail * 0.7) * px, gr = skelGraph(E, W, H);
+    mergeDeg2(gr); prune(gr, minL * 0.35, minL * 0.6); collapseClose(gr, 1.5 * px); mergeDeg2(gr); const gaps = closeGaps(gr, (1.2 + detail * 0.2) * px, arm); mergeDeg2(gr); prune(gr, minL * 0.35, minL * 0.6);
+    const deg = degrees(gr), J = []; gr.nodes.forEach((nd, i) => { if (deg[i] >= 3) J.push([nd.x / u, nd.y / u]); });
+    const lw = o.lw, zone = lw * 0.5 + 1.1, alias = o.aliased ? 2.2 : 1, tau = (0.2 + (10 - detail) * 0.07) * alias, snapDeg = 0.8 + (10 - detail) * 0.15, paths = [];
+    const cell = 8, gmap = new Map(); for (const q of J) { const k = (q[0] / cell | 0) + ',' + (q[1] / cell | 0); if (!gmap.has(k)) gmap.set(k, []); gmap.get(k).push(q); }
+    const nearJ = (x, y) => { const cx = x / cell | 0, cy = y / cell | 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = gmap.get((cx + a) + ',' + (cy + b)); if (l) for (const q of l) if (Math.hypot(q[0] - x, q[1] - y) < zone) return true; } return false; };
+    const sample = (x, y) => bil(U, W, H, x * u, y * u);
+    for (const c of chains(gr, arm, 40)) { const raw = c.pts; if (raw.length < 2) continue; let P = [], prev = null; for (const a of raw) { const q = [a[0] / u, a[1] / u]; if (prev && Math.abs(q[0] - prev[0]) + Math.abs(q[1] - prev[1]) < 1e-6) continue; P.push(q); prev = q; }
+      if (c.closed && P.length > 2 && D(P[0], P[P.length - 1]) < 1e-6) P.pop(); const n = P.length; if (n < 2) continue;
+      // sub-pixel ridge: slide each point across the line to the centre of its ink profile
+      const R = P.map((q, i) => { const a = P[Math.max(0, i - 4)], b = P[Math.min(n - 1, i + 4)]; let tx = b[0] - a[0], ty = b[1] - a[1]; const tl = Math.hypot(tx, ty); if (tl < 1e-6) return q; tx /= tl; ty /= tl; const nx = -ty, ny = tx; let sw = 0, st = 0;
+        for (const sg of [-1, 1]) for (let t = sg > 0 ? 0 : 0.2; t <= 1.8; t += 0.2) { const v = sample(q[0] + nx * t * sg, q[1] + ny * t * sg); if (v < 0.1) break; sw += v - 0.1; st += (v - 0.1) * t * sg; }
+        if (sw < 1e-6) return q; const sh = st / sw; return Math.abs(sh) < 1.5 ? [q[0] + nx * sh, q[1] + ny * sh] : q; });
+      const rel = new Uint8Array(n); for (let i = 0; i < n; i++) rel[i] = nearJ(P[i][0], P[i][1]) ? 0 : 1;
+      const fc = fitChain(R, rel, !!c.closed, { tau, lw, snapDeg, curveLen: 16 }); if (o.dbg) o.dbg.push({ n, closed: !!c.closed, rel: rel.reduce((a, b) => a + b, 0), a: P[0], b: P[n - 1], fc: !!fc }); if (!fc) continue;
+      const nd = fc.n; let len = 0; for (let i = 1; i < nd.length; i++) len += D([nd[i].x, nd[i].y], [nd[i - 1].x, nd[i - 1].y]); if (len < (9 - detail) * 0.35 + 0.4 && !fc.z) continue;
+      paths.push({ n: nd, z: fc.z, thinLine: true, ju: [!c.closed && nearJ(P[0][0], P[0][1]), !c.closed && nearJ(P[n - 1][0], P[n - 1][1])] }); }
+    return { paths, gaps, up: u, field: (x, y) => bil(td, w, h, x, y) }; }
+  // ---- ends: a loose end of a thin line runs to the line it meets, or to where the ink really stops ----
+  function finishEnds(paths, targets, field, o) { const lw = o.lw, maxExt = lw * 1.5 + 3, segsT = [];
+    const flat = (p) => BZ.flatten(p, 0.3); targets.forEach((p, ti) => { const f = flat(p); for (let i = 0; i + 1 < f.length; i++) segsT.push({ a: f[i], b: f[i + 1], own: p }); if (p.z && f.length > 1) segsT.push({ a: f[f.length - 1], b: f[0], own: p }); });
+    for (const p of paths) { if (p.z || p.n.length < 2) continue;
+      for (const end of [0, 1]) { const nd = end ? p.n[p.n.length - 1] : p.n[0], nb = end ? p.n[p.n.length - 2] : p.n[1]; let dx, dy; const hnd = end ? nd.i : nd.o; if (hnd) { dx = nd.x - hnd[0]; dy = nd.y - hnd[1]; } else { dx = nd.x - nb.x; dy = nd.y - nb.y; }
+        const dl = Math.hypot(dx, dy); if (dl < 1e-6) continue; dx /= dl; dy /= dl;
+        let best = null; for (const s of segsT) { if (s.own === p) continue; const ex = s.b[0] - s.a[0], ey = s.b[1] - s.a[1], den = dx * ey - dy * ex, sl = Math.hypot(ex, ey); if (sl < 1e-6 || Math.abs(den) / sl < 0.35) continue;   // not within 20 degrees of parallel
+          const t = ((s.a[0] - nd.x) * ey - (s.a[1] - nd.y) * ex) / den, u2 = ((s.a[0] - nd.x) * dy - (s.a[1] - nd.y) * dx) / den; if (t < -1.2 || t > maxExt || u2 < -0.5 / sl || u2 > 1 + 0.5 / sl) continue; if (!best || Math.abs(t) < Math.abs(best.t)) best = { t, pt: [nd.x + dx * t, nd.y + dy * t] }; }
+        let tgt = best ? best.t : null;
+        if (tgt == null) { // where the ink really stops
+          let ref = []; for (let t = -2; t <= -0.6; t += 0.4) ref.push(field(nd.x + dx * t, nd.y + dy * t)); ref.sort((a, b) => a - b); const vref = ref[ref.length >> 1]; if (vref < 0.2) continue; let tt = -1.5, last = null;
+          for (let t = -1.5; t <= 2.6; t += 0.1) { const v = field(nd.x + dx * t, nd.y + dy * t); if (v >= vref * 0.5) { last = t; } else if (last != null && t > last + 0.45) break; }
+          if (last == null) continue; const v0 = field(nd.x + dx * last, nd.y + dy * last), v1 = field(nd.x + dx * (last + 0.1), nd.y + dy * (last + 0.1)); tt = last + (v0 === v1 ? 0 : clamp((v0 - vref * 0.5) / (v0 - v1), 0, 1) * 0.1); tgt = tt; }
+        if (Math.abs(tgt) > 3.4) continue; nd.x += dx * tgt; nd.y += dy * tgt; if (hnd) { hnd[0] += dx * tgt; hnd[1] += dy * tgt; } } } }
+  // ---- thick outlines: exact horizontal / vertical where the picture says so, edges placed by the real pixel grey levels ----
+  function polishThick(paths, d, w, h, o) { const snapDeg = o.snapDeg; let moved = 0;
+    for (const p of paths) { const n = p.n, M = n.length; if (M < 3) continue; const segN = p.z ? M : M - 1, L = new Array(segN).fill(null);
+      for (let k = 0; k < segN; k++) { const a = n[k], b = n[(k + 1) % M]; if (a.o || b.i) continue; const vx = b.x - a.x, vy = b.y - a.y, len = Math.hypot(vx, vy); if (len < 5) continue; let dx = vx / len, dy = vy / len, cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        const ax = Math.abs(dx) > Math.abs(dy) ? [1, 0] : [0, 1], ang = Math.acos(Math.min(1, Math.abs(dx * ax[0] + dy * ax[1]))) * 180 / Math.PI; let snapped = false;
+        if (ang <= snapDeg && len * Math.sin(ang * Math.PI / 180) <= 0.7) { dx = ax[0] * Math.sign(vx * ax[0] + vy * ax[1] || 1); dy = ax[1] * Math.sign(vx * ax[0] + vy * ax[1] || 1); snapped = true; }
+        // edge position from the grey levels along the normal (ink side found from the ends of the profile)
+        let line = { c: [cx, cy], d: [dx, dy], snapped };
+        if (len >= 7 && o.refine) { const nx = -dy, ny = dx, shifts = []; for (let s = 1.5; s <= len - 1.5; s += 1) { const bx = a.x + (b.x - a.x) * s / len, by = a.y + (b.y - a.y) * s / len, T = 2.4, sample = t => bil(d, w, h, bx + nx * t, by + ny * t);
+            const lo = sample(-T), hi = sample(T); if (Math.abs(hi - lo) < 0.6) continue; let sum = 0; for (let t = -T; t < T - 1e-9; t += 0.2) sum += (sample(t) + sample(t + 0.2)) * 0.1;
+            const e = hi > lo ? T - sum : -T + sum; shifts.push(e); }
+          if (shifts.length >= 3) { shifts.sort((x, y) => x - y); const md = shifts[shifts.length >> 1]; const nxv = -dy, nyv = dx; if (Math.abs(md) < 0.75) { // measured edge position relative to the current line (through the start point)
+              const cur = 0; line = { c: [cx + nxv * (md - cur), cy + nyv * (md - cur)], d: [dx, dy], snapped, refined: true }; } } }
+        L[k] = line; }
+      const nodeNew = n.map((nd, i) => { const kp = (i - 1 + M) % M, kn = i % M, lp = (p.z || i > 0) ? L[kp] : null, ln = (p.z || i < M - 1) ? L[kn] : null; if (lp && ln) { const I = isect(lp, ln); if (I && angB(lp, ln) >= 12 && D(I, [nd.x, nd.y]) < 2.2) return I; }
+        const one = ln || lp; if (one && !(ln && lp)) return projOn(one, [nd.x, nd.y]); if (lp && ln) { const a1 = projOn(lp, [nd.x, nd.y]), a2 = projOn(ln, [nd.x, nd.y]); return [(a1[0] + a2[0]) / 2, (a1[1] + a2[1]) / 2]; } return null; });
+      n.forEach((nd, i) => { const q = nodeNew[i]; if (!q) return; const dx = q[0] - nd.x, dy = q[1] - nd.y; if (Math.hypot(dx, dy) > 2.5) return; nd.x = q[0]; nd.y = q[1]; if (nd.i) { nd.i[0] += dx; nd.i[1] += dy; } if (nd.o) { nd.o[0] += dx; nd.o[1] += dy; } moved++; }); }
+    return moved; }
+  function sharpArt(img, opts = {}) { const t0 = Date.now(), detail = clamp(6 + 0.4 * clamp(+opts.detail || 5, 1, 10), 1, 10), // v5.15: the slider only trims the very smallest specks; the default (5) already keeps every real line and dash, 10 keeps everything
+     cornerS = clamp(+opts.corners || 5, 1, 10);
+    const F = inkField(img, opts), d = F.d, w = F.w, h = F.h, sp = splitInk(d, w, h, 2.4, opts.dbgW), back = 1 / F.sc; let paths = [], parts = 1, gaps = 0, cutNodes = 0, up = 1;
+    const snapDeg = 0.8 + (10 - detail) * 0.15, lwT = sp.Wthin || 1.5;
+    if (sp.thick) { const data = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) { const v = Math.round((1 - sp.thick[i]) * 255); data[i * 4] = v; data[i * 4 + 1] = v; data[i * 4 + 2] = v; data[i * 4 + 3] = 255; }
+      const r = exactArt({ data, w, h }, Object.assign({}, opts, { mode: 'normal', engine: 'exact', detail, corners: cornerS })); parts = r.parts; up = r.up; for (const p of r.paths) { p.thick = true; paths.push(p); }
+      polishThick(paths, d, w, h, { snapDeg, refine: true }); }
+    const thickPaths = paths.slice(); let nThin = 0;
+    if (sp.nThin || !sp.thick) { const tt = thinTrace(sp.thin, w, h, { detail, cornerS, lw: lwT, aliased: F.aliased, dbg: opts.dbg }); gaps = tt.gaps; up = Math.max(up, tt.up);
+      finishEnds(tt.paths, thickPaths.concat(tt.paths), tt.field, { lw: lwT }); for (const p of tt.paths) { paths.push(p); nThin++; } }
+    for (const p of paths) for (const nd of p.n) { nd.x *= back; nd.y *= back; if (nd.i) nd.i = [nd.i[0] * back, nd.i[1] * back]; if (nd.o) nd.o = [nd.o[0] * back, nd.o[1] * back]; }
+    for (const p of paths) if (p.cut) cutNodes += p.n.length;
+    return { paths, lw: (sp.W || lwT) * back, lwThin: lwT * back, darkBg: F.darkBg, mode: F.mode, parts, w: img.w, h: img.h, ms: Date.now() - t0, gaps, nodes: BZ.countNodes(paths), cutNodes, solids: 0, engine: 'sharp', clean: F.S.clean, aliased: F.aliased, up, thinLines: nThin, thickPaths: thickPaths.length, dbg: null }; }
   // one entry point. v5.12: engine 'exact' = exact outline tracer; 'auto' = exact if the picture is clean black-and-white, otherwise the older tracer;
   // anything else (old saved projects have no engine) = the older tracer, exactly as before
   function isClean(img) { const P = prep(img, 1200), g = grey(P.d, P.w, P.h), S = bwStats(g, P.w, P.h); const m = new Uint8Array(g.length), inv_ = S.dark > 0.5; for (let i = 0; i < g.length; i++) m[i] = (g[i] < S.level) !== inv_ ? 1 : 0;
     S.stroke = lineWidth(m, P.w, P.h) / P.sc; return S; }
+  // v5.15: is this line art (dark pen lines on light paper, or the reverse)?  Decided after the lighting is evened out, so a phone photo of a drawing counts; a shaded photograph does not.
+  function isLineArt(img) { const sm = { data: img.data, w: img.w, h: img.h }; const F = inkField(sm, { mode: 'auto' }), d = F.d; let mid = 0, ink = 0; for (let i = 0; i < d.length; i++) { const v = d[i]; if (v > 0.2 && v < 0.8) mid++; if (v > 0.5) ink++; }
+    const n = d.length; return { ok: F.S.sep > 0.2 && mid / n < 0.16 && ink / n > 0.0004 && ink / n < 0.6, mid: mid / n, ink: ink / n, sep: F.S.sep }; }
   const run = (img, opts = {}) => { if (opts.kind === 'photo') return photo(img, opts.photo || {});
+    if (opts.engine === 'sharp') return sharpArt(img, opts);
     if (opts.engine === 'exact') return exactArt(img, opts);
     if (opts.engine === 'centre') return centreArt(img, opts);
-    if (opts.engine === 'auto') { const S = isClean(img); if (S.clean) return S.stroke <= 2.1 ? centreArt(img, opts) : exactArt(img, opts); const r = lineArt(img, opts); r.engine = 'classic'; r.clean = false; return r; }
+    // v5.15 Auto: line art goes to the new tracer; anything shaded keeps the older tracer, as before
+    if (opts.engine === 'auto') { const L = isLineArt(img); if (L.ok) return sharpArt(img, opts); const r = lineArt(img, opts); r.engine = 'classic'; r.clean = false; return r; }
+    // v5.12 Auto, kept as a fallback ("Previous tracer"): clean black-and-white = exact outline, hair-thin = centre line, otherwise the old tracer
+    if (opts.engine === 'v512') { const S = isClean(img); if (S.clean) return S.stroke <= 2.1 ? centreArt(img, opts) : exactArt(img, opts); const r = lineArt(img, opts); r.engine = 'classic'; r.clean = false; return r; }
     return lineArt(img, opts); };
-  return { VERSION, run, lineArt, exactArt, centreArt, isClean, photo, PHOTO0, outerCut, grey, otsu, blur, thin, edt, fillHoles, contoursIso, lineWidth, skelGraph, area };
+  return { VERSION, run, lineArt, exactArt, centreArt, sharpArt, isLineArt, inkField, splitInk, fitChain, isClean, photo, PHOTO0, outerCut, grey, otsu, blur, thin, edt, fillHoles, contoursIso, lineWidth, skelGraph, area };
 })();
 if (typeof module !== 'undefined') module.exports = T;

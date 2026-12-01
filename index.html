@@ -285,8 +285,10 @@
       </div>
       <div id="lineCtl">
       <div class="lbl">How to read it</div>
-      <div class="seg wide4" id="tengine"><button data-teng="auto">Auto<br>(best)</button><button data-teng="exact">Outline<br>(exact shapes)</button><button data-teng="centre">Centre<br>line</button><button data-teng="classic">Old<br>tracer</button></div>
-      <div class="hint">Auto: clean black-and-white pictures are traced exactly (edges to a fraction of a pixel, sharp corners, smooth curves, nothing blurred). Hair-thin pen drawings get one line down the middle. <b>Old tracer</b> is the v5.11 way, in case you prefer it.</div>
+      <div class="seg wide4 wrap3" id="tengine"><button data-teng="auto">Auto<br>(best)</button><button data-teng="sharp">Sharp<br>trace</button><button data-teng="exact">Outline<br>(exact shapes)</button><button data-teng="centre">Centre<br>line</button><button data-teng="v512">Previous<br>tracer</button><button data-teng="classic">Old<br>tracer</button></div>
+      <div class="hint"><b>Auto</b> (v5.15): line art is traced by the new <b>Sharp trace</b> - straight lines dead straight, corners sharp, thick strokes outlined, thin pen lines as one centre line, nothing skipped. Shaded photos keep the older tracer. <b>Previous tracer</b> is v5.12-v5.14 Auto, <b>Old tracer</b> is v5.11, in case you want to compare.</div>
+      <div class="row"><button class="grow" data-keeppic="1">🖼 Keep as picture (no trace)</button></div>
+      <div class="hint">Use this when your picture needs no cut lines - it is etched exactly as it is (dark burns, white is skipped), nothing is traced or changed. Saves a Line To Line .nc file for LaserGRBL.</div>
       <div class="lbl">The drawing is</div>
       <div class="seg wide3" id="tmode"><button data-tmode="normal">Dark lines on light paper</button><button data-tmode="light">Light lines on dark</button><button data-tmode="auto">Auto</button></div>
       <div id="faintRow"><label class="rg"><span>Remove faint lines</span><input type="range" id="faint" min="0" max="10" step="1" value="4"><output id="faintOut">4</output></label>
@@ -348,6 +350,7 @@
     <details name="acc" id="sec-export"><summary>7 · Export &amp; share</summary><div class="body">
       <div class="hint" id="exSummary"></div>
       <div class="row"><button id="shareBtn" class="accent grow big2">📤 Share laser files</button></div>
+      <div class="row"><button class="grow" data-keeppic="1" id="keepPicBtn">🖼 Keep as picture (no trace)</button></div>
       <div class="row"><button id="saveZipBtn" class="grow">💾 Save laser zip</button><button id="svgBtn" class="grow">⬇ SVG only</button></div>
       <div class="row"><button id="wdSave" class="grow">💾 Save as Wayland design</button><button id="wdToForge" class="grow">✏️ Send to Wayland Forge</button></div>
       <div class="row"><button id="wdToPost" class="grow">📦 Send to Waylands Post <span class="dim">(make the files)</span></button></div>

@@ -127,6 +127,20 @@ const LZ = (() => {
         L.push(`G0 X${cx((fwd ? order[0][0] : order[0][1]) * mm)} Y${y} S0`);
         for (const [a, bb, v] of order) { const ex = (fwd ? bb : a) * mm; if (v === 0 && bb - a >= gap) L.push(`G0 X${cx(ex)} S0`); else { L.push(`G1 X${cx(ex)} S${v}${first ? ` F${b.F}` : ''}`); first = false; } } } }
     L.push('M5', 'G0 X0 Y0'); return L.join('\n') + '\n'; }
+  // v5.15 "Keep as picture": the picture itself (no tracing) as Line To Line G-code - dark = burn, white = skip, greys = lighter burn. d = RGBA pixels of the picture already sized to pw x ph (10 px per mm).
+  function pictureG(d, pw, ph, b, smax, title, pxmm) { pxmm = pxmm || 10; const mm = 1 / pxmm, Smax = Math.round(smax * b.P / 100), gap = Math.max(2, Math.round(2 / mm)), W = pw * mm, H = ph * mm;
+    const S = g => g >= 250 ? 0 : Math.round(Smax * (255 - g) / 255), cx = v => R3(Math.min(W, Math.max(0, v))), cy = v => R3(Math.min(H, Math.max(0, v)));
+    const gr = i => { const a = d[i * 4 + 3] / 255; return d[i * 4] * 0.299 * a + d[i * 4 + 1] * 0.587 * a + d[i * 4 + 2] * 0.114 * a + 255 * (1 - a); };
+    const L = [`; Waylands Path ${String(title).replace(/[^\w .-]/g, '').slice(0, 30)} (picture, not traced)`, `; F${b.F} S${Smax} of ${smax} x${b.passes} LTL ${pxmm} lines/mm`, `; picture ${f2(W)} x ${f2(H)} mm, laser zero = bottom-left corner of the picture`, 'G90', 'G21', 'M5', 'G0 X0 Y0', 'M4 S0'];
+    let n = 0, first = true;
+    for (let pass = 0; pass < b.passes; pass++) { if (b.passes > 1) L.push(`; pass ${pass + 1}`); n = 0;
+      for (let r = ph - 1; r >= 0; r--) { const segs = []; let st = -1, sv = 0;
+        for (let x = 0; x <= pw; x++) { const v = x < pw ? S(gr(r * pw + x)) : -1; if (st < 0) { st = x; sv = v; } else if (v !== sv) { segs.push([st, x, sv]); st = x; sv = v; } }
+        while (segs.length && segs[0][2] === 0) segs.shift(); while (segs.length && segs[segs.length - 1][2] === 0) segs.pop(); if (!segs.length) continue;
+        const fwd = n % 2 === 0, y = cy((ph - 1 - r + 0.5) * mm); n++; const order = fwd ? segs : segs.slice().reverse();
+        L.push(`G0 X${cx((fwd ? order[0][0] : order[0][1]) * mm)} Y${y} S0`);
+        for (const [a, bb, v] of order) { const ex = (fwd ? bb : a) * mm; if (v === 0 && bb - a >= gap) L.push(`G0 X${cx(ex)} S0`); else { L.push(`G1 X${cx(ex)} S${v}${first ? ` F${b.F}` : ''}`); first = false; } } } }
+    L.push('M5', 'G0 X0 Y0'); return L.join('\n') + '\n'; }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const dStr = (fr, p) => { const m = q => `${R3((q[0] - fr.x0) * fr.k)} ${R3((q[1] - fr.y0) * fr.k)}`, n = p.n; if (!n.length) return '';
     let d = 'M' + m([n[0].x, n[0].y]); for (let k = 0; k < BZ.nseg(p); k++) { const s = BZ.seg(p, k); d += s.line ? 'L' + m(s.C[3]) : 'C' + m(s.C[1]) + ' ' + m(s.C[2]) + ' ' + m(s.C[3]); } return d + (p.z ? 'Z' : ''); };
@@ -183,5 +197,5 @@ const LZ = (() => {
     if (steps.length > 1) L.push('Burn step 1 first, then step 2 (the cut) without moving the material or the laser origin.', '');
     L.push(`Also included: ${svgName} (all lines in mm, cut in red) and one SVG per step, for Inkscape or LaserGRBL's SVG import.`, 'Made with Waylands Path.');
     return L.join('\r\n') + '\r\n'; }
-  return { safeName, widthOffs, offsetPoly, chainPolys, orderPolys, travel, polysG, layout, fitCount, cutOrder, cutDepths, cutG, MODES, TAG, DEF, frame, vecG, rasterG, svg, makeZip, crc32, build, tag, toMmSvg, toMmG };
+  return { safeName, widthOffs, offsetPoly, chainPolys, orderPolys, travel, polysG, layout, fitCount, cutOrder, cutDepths, cutG, MODES, TAG, DEF, frame, vecG, rasterG, pictureG, svg, makeZip, crc32, build, tag, toMmSvg, toMmG };
 })();
