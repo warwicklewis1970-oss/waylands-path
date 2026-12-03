@@ -39,6 +39,16 @@ Your last project is kept on the device (IndexedDB).
 - If a trace finds no outside edge, a red outer cut line is made automatically.
 - **Draw / pen**: a stylus is never treated as a second finger; the palm is ignored while the pen is down; an extra finger no longer cancels a stroke; ink appears from the first pixel (no dead zone), every pen sample is used, and the live stroke is drawn on its own layer without redrawing the picture. Smoothing happens on pen-up.
 
+## v5.16 - ✏️ Name tool (personalise a design)
+
+- New **Name** tool (bottom row of tools). Tap an empty spot to add a name, or tap a name to change it. Type it, pick a font, set the **Letter height** (height of a capital letter, in mm), ✓ Done, then **📤 Export**.
+- **Names stay editable.** The text, font, size, place and line are saved in the project and in the `.wayland.json` (`p.tx` / `p.txt` on the letter lines), so a stored design can be reopened, tap **Name**, type the new name, Export. Wayland Forge and Waylands Post just see the letters as ordinary lines.
+- **Along a line:** tap a line with the Name tool → *〰 Along this line*. The name is centred where you tapped and follows the curve; drag it to slide it along. More ▸ *⇅ Other side*, *↻ Read the other way*, *Gap from the line*.
+- **Old designs** (names already turned into lines): **♻ Replace an old name** - drag a box round it, *Replace with a new name*, type. The old lines go and the new name auto-sizes to fit the same space (a long name gets smaller to fit).
+- Six free fonts built in (SIL Open Font License, work offline): Lilita, Pacifico, Great Vibes, Abril, Bebas, Stencil. Joined scripts are merged into one clean outline (no lines across the joins). See `fonts/LICENSES-OFL.txt`. Font reader: opentype.js (MIT); outline joiner: Clipper (Boost licence).
+- More ▸ ETCH the letters / CUT them out, Turn, Letter spacing. Default is ETCH, which uses your Etch step (25% at 3000).
+- Laser files: unchanged for any design without a name (checked byte for byte against v5.15). A name adds its letter outlines to the Etch step (or to the cut lines if you choose CUT).
+
 ## v5.15 - Sharp trace, nothing lost on the way in, Keep as picture
 - **New Sharp trace** (Trace › How to read it › Auto, or tap **Sharp trace**). Built for AI-made black-and-white line art. Straight lines are snapped dead straight (no wobble), corners are sharp (never rounded or cut), thick strokes and solid shapes are traced round their true edge, hair-thin pen lines become ONE clean line down the middle (no more double loops), and no small lines are dropped. Each part of a picture is judged on its own, so a bold outline with thin hatching in the same picture is handled correctly.
 - **Auto** now uses Sharp trace for any line art, including photos of a drawing on paper. Shaded photographs still use the older tracer. The earlier tracers are still there: **Outline**, **Centre line**, **Previous tracer** (v5.12-v5.14 Auto) and **Old tracer** (v5.11).
