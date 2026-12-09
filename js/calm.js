@@ -4,7 +4,7 @@ window.CALM = (() => {
   const $ = id => document.getElementById(id), B = document.body;
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode: it just will not be remembered */ } };
   const st = { collapsed: get('wp-dock') === '1', locked: get('wp-lock') === '1', place: null, dragT: null, lastAct: Date.now(), idleMs: 30000 };
-  const NAMES = { move: 'Hand', sel: 'Select', p2p: 'Point to point', draw: 'Draw', brk: 'Break', rub: 'Eraser', thick: 'Thickness', cutout: 'Cut out', clear: 'Clear space', clone: 'Clone', edge: 'Trace edge', shapes: 'Shapes', line: 'Line', restore: 'Restore', text: 'Name' };
+  const NAMES = { move: 'Hand', sel: 'Select', p2p: 'Point to point', draw: 'Draw', brk: 'Break', rub: 'Eraser', thick: 'Thickness', cutout: 'Cut out', clear: 'Clear space', clone: 'Clone', edge: 'Trace edge', shapes: 'Shapes', line: 'Line', restore: 'Restore', text: 'Name', arr: 'Arrange' };
   const nm = t => NAMES[t] || t;
   function dockUI() {
     B.classList.toggle('dock-collapsed', st.collapsed);
@@ -28,7 +28,7 @@ window.CALM = (() => {
   function donePlace() { const p = st.place; if (!p) return; if (p.kind === 'shape') { if (window.T2 && T2.SH.cur) T2.shDone(); if (T2.SH.cur) return; } endPlace(); if (tool !== 'move') setTool('move'); toast('Placed. Use ✋ Hand to move around, or pick a tool.', 2200); }
   function cancelPlace(quiet) { const p = st.place; if (!p) return; if (p.kind === 'shapedraw') { endPlace(); return; } if (p.kind === 'shape') { if (window.T2) T2.shCancel(); } else { const top = p.mk && p.mk.top; let n = 0; while (undoSt.length && undoSt[undoSt.length - 1] !== top && n++ < 60) undo(); } endPlace(); if (tool !== 'move') setTool('move'); if (!quiet) toast('Cancelled: nothing was added.', 2200); }
   // ---- looks after itself: back to Hand when you stop for a while ----
-  const pending = () => !!(st.place || (window.T2 && T2.SH && T2.SH.cur) || (window.CN && CN.C && CN.C.area) || (window.RS && RS.hasPick()) || (window.TX && TX.pending()) || (typeof busyNow === 'function' && busyNow()));
+  const pending = () => !!(st.place || (window.T2 && T2.SH && T2.SH.cur) || (window.CN && CN.C && CN.C.area) || (window.RS && RS.hasPick()) || (window.TX && TX.pending()) || (window.AR && AR.A.pick.size > 0 && tool === 'arr') || (typeof busyNow === 'function' && busyNow()));
   function tick() {
     if (st.place) { if (st.place.kind === 'shapedraw') { if (tool !== 'shapes') endPlace(); }
       else if (st.place.kind === 'shape' && !(window.T2 && T2.SH.cur)) endPlace(); else if (st.place.kind === 'clone' && (tool !== 'clone' || !(window.CN && CN.C.sel && CN.C.sel.length))) endPlace(); }

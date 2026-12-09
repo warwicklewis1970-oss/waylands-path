@@ -1,6 +1,6 @@
 // Waylands Path v4 - app: open a line drawing or SVG, trace, edit Bezier paths (simple Inkscape-style node tool), laser export, save.
 'use strict';
-const APP_VERSION = 'v5.16';
+const APP_VERSION = 'v5.17';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -13,9 +13,9 @@ const DEFAULTS = () => ({ name: 'Untitled', paths: [], src: null, trace: { detai
   widthMm: 150, lineMm: 0.3, cutOn: true, cutOff: 0.5, cutTight: 8, gapMm: 1.5, shortMm: 2, showPhoto: false, photoOp: 25, saved: 0, ver: 3, v4: 1, sheet: SHEET0() });
 function SHEET0() { return { on: false, W: 200, H: 200, margin: 5, gap: 5, nx: 1, ny: 1, place: 'centre' }; }
 let S = DEFAULTS(), srcImg = null, srcEl = null, undoSt = [], redoSt = [], tool = 'move';
-const EDIT_TOOLS = ['sel', 'p2p', 'draw', 'brk', 'rub', 'clone', 'edge', 'shapes', 'thick', 'clear', 'cutout', 'restore', 'text'];
+const EDIT_TOOLS = ['sel', 'p2p', 'draw', 'brk', 'rub', 'clone', 'edge', 'shapes', 'thick', 'clear', 'cutout', 'restore', 'text', 'arr'];
 let editKind = 'etch'; // always starts on ETCH; the big ETCH | CUT switch (or the Cut out button) changes it
-const inLayer = p => !!p && (editKind === 'cut' ? !!p.cut : !p.cut);
+const inLayer = p => !!p && (editKind === 'cut' ? !!p.cut : !p.cut) && (!window.LY || LY.editable(p)); // v5.17: and only lines on the active layer
 let sel = new Set(), act = new Set(), lastTap = null, pen = null, skip = { mode: 'skip', first: -1 }, delMode = 'stretch', lw = 0;
 const view = { s: 1, tx: 0, ty: 0 };
 const cv = $('stage'), ctx = cv.getContext('2d');
@@ -30,15 +30,15 @@ toast.hide = () => { const t = $('toast'); clearTimeout(toast.h); if (t) t.hidde
 toast.flush = () => { if (toast.q) { const q = toast.q; toast.q = null; toast.show(q[0], q[1]); } };
 const snap = () => { if (window.HIST) HIST.touch(); const p = BZ.clone(S.paths); p._nac = S.noAutoCut || 0; return p; };
 function pushUndo() { undoSt.push(snap()); if (undoSt.length > 50) undoSt.shift(); redoSt = []; updUndo(); }
-function undo() { if (!undoSt.length) return; const cur = snap(), prev = undoSt.pop(); if (prev._w != null) { cur._w = S.widthMm; S.widthMm = prev._w; syncInputs(); } if (prev._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = prev._nac; } if (window.HIST && prev._hp) { HIST.unpop(prev._hp); cur._hr = prev._hp; delete prev._hp; } redoSt.push(cur); S.paths = prev; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); }
-function redo() { if (!redoSt.length) return; const cur = snap(), nxt = redoSt.pop(); if (nxt._w != null) { cur._w = S.widthMm; S.widthMm = nxt._w; syncInputs(); } if (nxt._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = nxt._nac; } if (window.HIST && nxt._hr) { HIST.repop(nxt._hr); cur._hp = nxt._hr; delete nxt._hr; } undoSt.push(cur); S.paths = nxt; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); }
+function undo() { if (!undoSt.length) return; const cur = snap(), prev = undoSt.pop(); if (prev._w != null) { cur._w = S.widthMm; S.widthMm = prev._w; syncInputs(); } if (prev._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = prev._nac; } if (window.HIST && prev._hp) { HIST.unpop(prev._hp); cur._hr = prev._hp; delete prev._hp; } redoSt.push(cur); S.paths = prev; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); if (window.AR) AR.clear(); }
+function redo() { if (!redoSt.length) return; const cur = snap(), nxt = redoSt.pop(); if (nxt._w != null) { cur._w = S.widthMm; S.widthMm = nxt._w; syncInputs(); } if (nxt._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = nxt._nac; } if (window.HIST && nxt._hr) { HIST.repop(nxt._hr); cur._hp = nxt._hr; delete nxt._hr; } undoSt.push(cur); S.paths = nxt; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); if (window.AR) AR.clear(); }
 function updUndo() { $('undoBtn').disabled = !undoSt.length; $('redoBtn').disabled = !redoSt.length; { const qu = $('qUndo'), qr = $('qRedo'); if (qu) qu.disabled = !undoSt.length; if (qr) qr.disabled = !redoSt.length; } }
 const etch = () => S.paths.filter(p => !p.cut), cuts = () => S.paths.filter(p => p.cut);
 const bbAll = () => BZ.bbox(S.paths);
 // mm per design unit: Width = the whole design (etch lines + cut line)
 const kmm = () => { const b = bbAll(); return b && b.w > 0 ? S.widthMm / b.w : 1; };
 function clearSel() { sel.clear(); act.clear(); lastTap = null; skip.first = -1; }
-function changed(opts = {}) { if (window.HH) HH.sync(); if (window.TB) TB.sync(); if (!opts.keepSel) { sel.clear(); } else pruneSel(); updSel(); updUndo(); updStats(); draw(); saveSoon(); exSummary(); cutInfo(); }
+function changed(opts = {}) { if (window.LY) LY.stamp(); if (window.HH) HH.sync(); if (window.TB) TB.sync(); if (!opts.keepSel) { sel.clear(); } else pruneSel(); updSel(); updUndo(); updStats(); draw(); saveSoon(); exSummary(); cutInfo(); if (window.LY && LY.L.open) LY.ui(); }
 function pruneSel() { for (const k of [...sel]) { const [pi, j] = k.split(':').map(Number); if (!S.paths[pi] || j >= S.paths[pi].n.length) sel.delete(k); } for (const pi of [...act]) if (!S.paths[pi]) act.delete(pi); }
 // ---------- burn settings (per device, like Wayland Forge) ----------
 const BURN_KEY = 'wp-burn1';
@@ -88,7 +88,7 @@ function paint() { paintN++; const d = window.devicePixelRatio || 1, W = cv.widt
   // When Editing CUT or ETCH, the other layer is faded so you only work on one kind of line.
   // CUT mode: red lines glow and etch lines fade. ETCH mode: cut lines stay normal red unless an edit tool is open (then they fade and lock).
   const cutMode = editKind === 'cut', fadeCut = !cutMode && EDIT_TOOLS.includes(tool), fadeEtch = cutMode;
-  { const czAll = S.paths.filter(q => q.cut);
+  { const czAll = S.paths.filter(q => q.cut && (!window.LY || LY.drawn(q)));
     if (czAll.length) { ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
       if (cutMode) { ctx.globalAlpha = 0.28; ctx.strokeStyle = '#ff2b2b'; ctx.lineWidth = 13 * px; ctx.beginPath(); czAll.forEach(tracePath); ctx.stroke(); }
       ctx.globalAlpha = fadeCut ? 0.28 : 1; ctx.strokeStyle = S.cutOn ? 'rgba(224,49,49,0.32)' : 'rgba(224,49,49,0.18)'; ctx.lineWidth = (cutMode ? 8 : 6.4) * px; ctx.beginPath(); czAll.forEach(tracePath); ctx.stroke();
@@ -99,7 +99,7 @@ function paint() { paintN++; const d = window.devicePixelRatio || 1, W = cv.widt
       else if (EDIT_TOOLS.includes(tool)) lg.innerHTML = '<b class="etch">ETCH mode</b> · <b class="cut">cut lines</b> are faded and locked';
       else lg.innerHTML = '<b class="cut">Red = CUT through</b> · <b class="etch">Black = ETCH</b>'; } }
   ctx.save(); ctx.globalAlpha = fadeEtch ? 0.2 : 1;
-  ctx.strokeStyle = fadeEtch ? '#6a6a6a' : '#151515'; ctx.lineWidth = 1.6 * px; ctx.beginPath(); S.paths.forEach(p => { if (!p.cut && (!window.T4 || T4.plain(p))) tracePath(p); }); ctx.stroke(); if (window.T4) T4.paintThick(px);
+  ctx.strokeStyle = fadeEtch ? '#6a6a6a' : '#151515'; ctx.lineWidth = 1.6 * px; ctx.beginPath(); S.paths.forEach(p => { if (!p.cut && (!window.T4 || T4.plain(p)) && (!window.LY || LY.drawn(p))) tracePath(p); }); ctx.stroke(); if (window.T4) T4.paintThick(px);
   ctx.restore();
   // CUT mode with a point tool: show the dots of the cut lines so they can be dragged
   if (cutMode && (tool === 'p2p' || tool === 'cutout' || tool === 'sel')) { let n = 0; ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e03131'; ctx.lineWidth = 2 * px;
@@ -116,6 +116,8 @@ function paint() { paintN++; const d = window.devicePixelRatio || 1, W = cv.widt
   if (window.RS) RS.paint(px);
   if (window.TA) TA.paint(px);
   if (window.TX) TX.paint(px);
+  if (window.LY) LY.paintFaded(px);
+  if (window.AR) AR.paint(px);
   if (overlay && overlay.box) { const [a, b] = overlay.box; ctx.fillStyle = 'rgba(25,113,194,0.08)'; ctx.strokeStyle = '#1971c2'; ctx.lineWidth = px; ctx.setLineDash([5 * px, 4 * px]); ctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); ctx.setLineDash([]); }
   if (overlay && overlay.pt) { ctx.fillStyle = '#e8590c'; ctx.beginPath(); ctx.arc(overlay.pt[0], overlay.pt[1], 5 * px, 0, 7); ctx.fill(); } }
 const isSel = (pi, j) => sel.has(pi + ':' + j);
@@ -489,7 +491,7 @@ function setEditKind(k, opts) {
   draw();
   if (!silent && !same) toast(k === 'cut' ? 'Editing CUT lines (red). Etch lines are faded and locked.' : 'Editing ETCH lines. Cut lines are faded and locked.');
 }
-function setTool(t) { if (window.CALM && CALM.blocked(t)) t = 'move'; if (tool === 'pen' && t !== 'pen') penDone(); const prev = tool; tool = t; if (window.T4) T4.onTool(t, prev); if (window.CN) CN.onTool(t); if (window.TA) TA.onTool(t, prev); if (window.TX) TX.onTool(t, prev); if (window.HH && t !== 'shapes' && HH.on) HH.setOn(false); if (window.TB && t !== 'shapes' && TB.on) TB.setOn(false); document.querySelectorAll('#tools .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+function setTool(t) { if (window.CALM && CALM.blocked(t)) t = 'move'; if (tool === 'pen' && t !== 'pen') penDone(); const prev = tool; tool = t; if (window.T4) T4.onTool(t, prev); if (window.CN) CN.onTool(t); if (window.TA) TA.onTool(t, prev); if (window.TX) TX.onTool(t, prev); if (window.AR) AR.onTool(t, prev); if (window.HH && t !== 'shapes' && HH.on) HH.setOn(false); if (window.TB && t !== 'shapes' && TB.on) TB.setOn(false); document.querySelectorAll('#tools .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   document.querySelectorAll('#toolOpts .topts').forEach(o => { o.hidden = !o.dataset.opts.split(' ').includes(t); }); if (t !== 'nodes') { sel.clear(); act.clear(); lastTap = null; } skip.first = -1; updSel(); updSkip(); if (window.CALM) CALM.onTool(t, prev); if (window.RS) RS.onTool(t, prev); cv.style.cursor = t === 'move' ? 'grab' : 'crosshair'; if (window.T2) T2.onTool(t); if (t === 'cutout' && prev !== 'cutout' && editKind !== 'cut') { setEditKind('cut', { silent: true }); toast('CUT MODE: the red cut lines are lit up. Tap Cut out again, or ETCH, to go back.', 3500); } else if (t === 'shapes' && window.T2 && T2.SH) { T2.SH.asCut = editKind === 'cut'; const sc = $('shCut'); if (sc) sc.checked = editKind === 'cut'; } syncEditLayerUI(); draw(); }
 document.querySelectorAll('#editKind button').forEach(b => b.onclick = () => setEditKind(b.dataset.edit));
 document.querySelectorAll('#tools .tool').forEach(b => b.onclick = () => { if (b.dataset.tool === 'cutout' && tool === 'cutout') { setTool('move'); setEditKind('etch', { silent: true, keepTool: true }); toast('Back to ETCH mode'); return; } setTool(b.dataset.tool === tool ? 'move' : b.dataset.tool); });
@@ -530,6 +532,7 @@ function startGesture(e, p, u) { const base = { p0: p, u0: u, moved: false, snap
   if (window.ZM && ZM.on) return ZM.down(e, p, u, Object.assign(base, { zm: true })); // v5.14 target zoom: touches never edit
   if (window.RS && tool === 'restore') return RS.down(e, p, u, base); // v5.13 selective restore
   if (window.TX && tool === 'text') return TX.down(e, p, u, base); // v5.16 Name tool
+  if (window.AR && tool === 'arr') return AR.down(e, p, u, base); // v5.17 Arrange
   if (window.CN && tool === 'clone') return CN.down(e, p, u, base); // v5.0 clone
   if (window.TA && tool === 'tarea') return TA.down(e, p, u, base); // v5.3 trace an area
   if (window.TB && tool === 'shapes' && TB.on) return TB.down(e, p, u, base); // v4.8 tabs
@@ -551,6 +554,7 @@ function startGesture(e, p, u) { const base = { p0: p, u0: u, moved: false, snap
 function moveGesture(g, p, e) { if (g.zm) { ZM.move(g, p); return; } const u = toU(p[0], p[1]); if (!g.moved && Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]) < (e.pointerType === 'mouse' ? 3 : e.pointerType === 'pen' ? 6 : 10)) return; if (!g.moved && e.pointerType === 'touch' && tool !== 'move' && Date.now() - g.t0 < HOLD_MS) { g.flick = true; return; } g.moved = true; if (window.CALM && tool !== 'move') CALM.drag(true);
   if (g.rs) { RS.move(g, p, u, e); return; }
   if (g.tg) { TX.move(g, p, u, e); return; }
+  if (g.ag) { AR.move(g, p, u, e); return; }
   if (g.cn) { CN.move(g, p, u, e); return; }
   if (g.ta) { TA.move(g, p, u, e); return; }
   if (g.tb) { TB.move(g, p, u, e); return; }
@@ -570,6 +574,7 @@ function endGesture(g, e) { overlay = null; const u = g.last || g.u0;
   if (g.flick && !g.moved) { if (g.t4 && window.T4) T4.cancelG(g); draw(); return; } // a finger that landed and flicked away at once is not a tap
   if (g.rs) { RS.up(g, e); return; }
   if (g.tg) { TX.up(g, e); return; }
+  if (g.ag) { AR.up(g, e); return; }
   if (g.cn) { CN.up(g, e); return; }
   if (g.ta) { TA.up(g, e); return; }
   if (g.tb) { TB.up(g, e); return; }
@@ -588,7 +593,7 @@ function endGesture(g, e) { overlay = null; const u = g.last || g.u0;
     lastTapT = now; lastTapU = g.u0; overlay = { pt: g.h.pt }; updSel(); draw(); setTimeout(() => { if (overlay && overlay.pt) { overlay = null; draw(); } }, 900); return; }
   if (g.kind === 'box') { if (!g.moved) { if (g.h) { act = new Set([g.h.pi]); sel.clear(); lastTap = { pi: g.h.pi, k: g.h.k, t: g.h.t }; lastTapT = Date.now(); lastTapU = g.u0; } else clearSel(); updSel(); draw(); return; } const a = g.u0, b = toU(...cvPt(e)), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
     sel.clear(); act.clear(); S.paths.forEach((p, pi) => p.n.forEach((nd, j) => { if (nd.x >= x0 && nd.x <= x1 && nd.y >= y0 && nd.y <= y1) { sel.add(pkey(pi, j)); act.add(pi); } })); lastTap = null; updSel(); draw(); } }
-function cancelGesture() { if (!gest) return; if (gest.t4 && window.T4) T4.cancelG(gest); if (gest.tg && window.TX) TX.cancelG(gest); if (gest.restore && gest.moved) gest.restore(); if (gest.snap && gest.moved) { S.paths = gest.snap; if (gest.snap._w != null) { S.widthMm = gest.snap._w; syncInputs(); } } if (gest.kind === 'pan' || gest.kind === 'tap' || gest.t2 === 'pan' || gest.t2 === 'tap') { view.tx = gest.tx; view.ty = gest.ty; } gest = null; overlay = null; draw(); }
+function cancelGesture() { if (!gest) return; if (gest.t4 && window.T4) T4.cancelG(gest); if (gest.tg && window.TX) TX.cancelG(gest); if (gest.ag && window.AR) { AR.cancelG(gest); gest = null; draw(); return; } if (gest.restore && gest.moved) gest.restore(); if (gest.snap && gest.moved) { S.paths = gest.snap; if (gest.snap._w != null) { S.widthMm = gest.snap._w; syncInputs(); } } if (gest.kind === 'pan' || gest.kind === 'tap' || gest.t2 === 'pan' || gest.t2 === 'tap') { view.tx = gest.tx; view.ty = gest.ty; } gest = null; overlay = null; draw(); }
 window.addEventListener('keydown', e => { if (/input|select|textarea/i.test((e.target.tagName || ''))) return; const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z';
   if (z && !e.shiftKey) { e.preventDefault(); undo(); return; } if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (z && e.shiftKey))) { e.preventDefault(); redo(); return; }
   if (tool === 'pen' && (e.key === 'Enter' || e.key === 'Escape')) { penDone(); return; }
@@ -620,9 +625,12 @@ $('gapBtn').onclick = closeGapsAll; $('shortBtn').onclick = removeShort; $('over
 // ---------- export ----------
 // v5.1 export date + time for the file names (this device's clock), e.g. "2026-11-19 2300"
 const exportStamp = (d = new Date()) => { const z = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}${z(d.getMinutes())}`; };
-function buildOut() { if (window.HH) HH.sync(); if (window.TB) TB.sync(); return LZ.build({ name: S.name, stamp: exportStamp(), art: etch(), cut: cutActive() ? cuts() : [], widthMm: S.widthMm, burn: { engrave: burnOf('engrave'), cut: burnOf('cut') }, smax: smax(), lineMm: S.lineMm, pxmm: 10, sheet: S.sheet && S.sheet.on ? S.sheet : null, border: borderMm() }); }
+// v5.17: with 'Export visible layers only' ticked, hidden layers are left out (same mm size; the design is re-framed round what is left)
+const outW = (a, c) => { if (!(window.LY && LY.visOnlyOn())) return S.widthMm; const b = BZ.bbox(a.concat(c)); return b ? kmm() * b.w : S.widthMm; };
+const outArt = () => window.LY ? LY.expFilter(etch()) : etch(), outCut = () => cutActive() ? (window.LY ? LY.expFilter(cuts()) : cuts()) : [];
+function buildOut() { if (window.HH) HH.sync(); if (window.TB) TB.sync(); const oa = outArt(), oc = outCut(); return LZ.build({ name: S.name, stamp: exportStamp(), art: oa, cut: oc, widthMm: outW(oa, oc), burn: { engrave: burnOf('engrave'), cut: burnOf('cut') }, smax: smax(), lineMm: S.lineMm, pxmm: 10, sheet: S.sheet && S.sheet.on ? S.sheet : null, border: borderMm() }); }
 // ---------- Sheet: blank size, margin, copies ----------
-const designFrame = () => LZ.frame(etch(), cutActive() ? cuts() : [], S.widthMm);
+const designFrame = () => { const oa = outArt(), oc = outCut(); return LZ.frame(oa, oc, outW(oa, oc)); };
 // v4.9 border round the design when no blank is set (laser 0,0 = free corner). Remembered on this device for every project.
 const BORDER0 = 10;
 function borderMm() { const v = parseFloat(localStorage.getItem('wp-border')); return v >= 0 && v <= 100 ? v : BORDER0; }
@@ -711,6 +719,7 @@ const HELP = [
   ['🖼️', 'Open a line drawing', 'Open a PNG/JPG line drawing or an SVG. Black lines are what the laser etches; the <b>red line</b> round the outside is where it cuts the piece out. Pick a tool at the bottom. <b>Two fingers</b> always move and zoom the picture; <b>⤢ Fit</b> re-centres it.'],
   ['✏️', 'The tools (tap one, tap again to put it away)', '<b>Select</b>: tap a line - the whole line turns blue - then <b>Delete line</b>, <b>Break</b> (tap where it stops and starts again), <b>Thickness</b> or the <b>ETCH | CUT</b> switch (CUT turns the whole connected shape into one cut line).<br><b>Point to point</b>: tap, tap, tap for straight lines; drag a line to bend it.<br><b>Draw</b>: draw a line with your finger.<br><b>Break</b>: tap two points - removes the bit between, or adds a line across a gap.<br><b>Eraser</b>: rub lines out, or tap one to remove it.<br><b>Thickness</b>: tap a line, slide to thicken, or make it a double line.<br><b>Cut out</b>: <i>✏ Draw the cut</i> is the usual way - drag your finger around the area; the red line follows you and closes when you let go. Drag the dots to adjust, then tap <i>✓ Make this a cut</i>. <i>➰ Lasso</i> is the same: the cut is the loop you drew. <i>👆 Tap an area</i> only works if that area is already a closed shape; otherwise it asks you to draw around it. Tap a red cut and <i>Make etch line</i> to undo one.<br><b>Trace edge</b>: set a Distance, tap a start and a finish on a line, and a new line is drawn alongside it. Swap side flips it; ETCH or CUT before you add it.<br><b>Clear space</b>: tap inside an area (e.g. a window pane) - it turns red. Tap more areas to add them, or drag a box. Tick <i>Include border lines</i> to remove the frame too. Then tap Clear.'],
   ['Aa', 'Names (personalise)', 'Tap <b>Name</b>, then tap the name to change it, or an empty spot to add one. Type, pick a font, ✓ Done, then <b>📤 Export</b>. Names stay editable in saved designs. Tap a line to write <b>along</b> it. Old designs: <b>♻ Replace an old name</b> - drag a box round it and type the new one; it fits the same space.'],
+  ['▦', 'Space lines evenly + Layers', 'Tap <b>Arrange</b>, tap the lines (or drag a box round them), then <b>↔ Across</b> or <b>↕ Down</b> to space them evenly, or a Line up button. <b>More</b> has exact mm gaps and evenly spaced copies (rows). <b>▤ Layers</b> (bottom bar): 👁 hide, 🔒 lock, tap a layer to edit only that one. Every layer is burned unless you tick <i>Export visible layers only</i>.'],
   ['☰', 'Menu and Export', '<b>☰ Menu</b> holds the picture, trace, size, laser, sheet and <b>Add shape</b>. <b>Export</b> (top bar) makes the LaserGRBL files. <b>↶ Undo</b> undoes anything.'],
 ];
 let helpI = 0;
@@ -725,7 +734,7 @@ let deferred = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('installBtn').hidden = false; });
 $('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; };
 window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
-$('homeVer').textContent = 'Waylands Path ' + APP_VERSION + ' · works offline · new: ✋ Hand mode (nothing changes by accident), 🔒 lock, a tools bar you can hide, Place mode for shapes and clones, and ↩ Restore for just the lines you pick. Before that: a much sharper, exact tracer for black-and-white pictures (Trace section: Auto / Outline / Centre line / Old tracer). New traces of the same picture give different, more accurate lines - check on screen before you burn. A saved v5.8 copy is still there if you need to go back. Draw the cut and Trace edge are unchanged'; $('verOut').textContent = APP_VERSION;
+$('homeVer').textContent = 'Waylands Path ' + APP_VERSION + ' · works offline · new: ▦ Arrange (space lines evenly), ▤ Layers, ✋ Hand mode (nothing changes by accident), 🔒 lock, a tools bar you can hide, Place mode for shapes and clones, and ↩ Restore for just the lines you pick. Before that: a much sharper, exact tracer for black-and-white pictures (Trace section: Auto / Outline / Centre line / Old tracer). New traces of the same picture give different, more accurate lines - check on screen before you burn. A saved v5.8 copy is still there if you need to go back. Draw the cut and Trace edge are unchanged'; $('verOut').textContent = APP_VERSION;
 // ---------- updates: check on open and whenever the app comes back to the front; reload by itself when idle ----------
 $('verTag').textContent = APP_VERSION;
 let lastAct = Date.now(), updWant = null, updTimer = null;

@@ -1,6 +1,6 @@
 // Waylands Path service worker: cache everything for offline use. Bump VERSION on every release.
-const VERSION = 'waylands-path-v5.16';
-const ASSETS = ['./', './index.html', './style.css', './manifest.webmanifest', './version.json', './js/wayland-design.js', './js/bez.js', './js/trace.js', './js/svgin.js', './js/laser.js', './js/app.js', './js/tools2.js', './js/tools4.js', './js/hole.js', './js/tabs.js', './js/clone.js', './js/tarea.js', './js/worker.js', './js/sync.js', './js/calm.js', './js/zoomkit.js', './js/restore.js', './js/text.js', './js/opentype.min.js', './js/clipper.min.js',
+const VERSION = 'waylands-path-v5.17';
+const ASSETS = ['./', './index.html', './style.css', './manifest.webmanifest', './version.json', './js/wayland-design.js', './js/bez.js', './js/trace.js', './js/svgin.js', './js/laser.js', './js/app.js', './js/tools2.js', './js/tools4.js', './js/hole.js', './js/tabs.js', './js/clone.js', './js/tarea.js', './js/worker.js', './js/sync.js', './js/calm.js', './js/zoomkit.js', './js/restore.js', './js/text.js', './js/layers.js', './js/arrange.js', './js/opentype.min.js', './js/clipper.min.js',
   './fonts/LilitaOne-Regular.ttf', './fonts/Pacifico-Regular.ttf', './fonts/GreatVibes-Regular.ttf', './fonts/AbrilFatface-Regular.ttf', './fonts/BebasNeue-Regular.ttf', './fonts/AllertaStencil-Regular.ttf',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });

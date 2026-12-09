@@ -61,7 +61,8 @@
   </section>
   <div id="toolDock">
     <div id="zoomBar" role="group" aria-label="Undo, redo and zoom"><button id="qUndo" type="button" aria-label="Undo" title="Undo" disabled>↶<small>Undo</small></button><button id="qRedo" type="button" aria-label="Redo" title="Redo" disabled>↷<small>Redo</small></button><button id="zmBtn" type="button" class="zmmain" aria-pressed="false" title="Magnifier: tap the spot you want to zoom in on">🔍<small>Zoom here</small></button><button id="zmOut" type="button" aria-label="Zoom out" title="Zoom out">−<small>Out</small></button><button id="zmIn" type="button" aria-label="Zoom in" title="Zoom in">+<small>In</small></button><button id="zmFit" type="button" aria-label="Fit the whole design" title="Fit the whole design on screen">⤢<small>Fit</small></button></div>
-    <div id="dockBar" role="group" aria-label="Tools bar"><button id="dockHandle" type="button" aria-expanded="true" title="Hide or show the tools"><span class="chev">▾</span> <span id="dockTitle">Hide tools</span></button><button id="handBtn" type="button" class="on" aria-pressed="true" title="Hand: move and zoom only, nothing can be changed">✋ Hand</button><button id="helpTool" type="button" aria-pressed="false" title="Show or hide help for the tool">?</button><button id="lockBtn" type="button" aria-pressed="false" title="Lock: nothing can be changed until you unlock">🔓</button></div>
+    <div id="dockBar" role="group" aria-label="Tools bar"><button id="dockHandle" type="button" aria-expanded="true" title="Hide or show the tools"><span class="chev">▾</span> <span id="dockTitle">Hide tools</span></button><button id="handBtn" type="button" class="on" aria-pressed="true" title="Hand: move and zoom only, nothing can be changed">✋ Hand</button><button id="helpTool" type="button" aria-pressed="false" title="Show or hide help for the tool">?</button><button id="lockBtn" type="button" aria-pressed="false" title="Lock: nothing can be changed until you unlock">🔓</button><button id="lyBtn" type="button" aria-expanded="false" title="Layers: show, hide, lock, pick the one you edit">▤ <span class="lyname">Layer 1</span></button></div>
+    <div id="lyPanel" aria-label="Layers"><div class="lyhead"><b>Layers</b> <span class="lysub">tap a name to edit that layer · top of the list is drawn on top</span><button type="button" id="lyClose" aria-label="Close layers">✕</button></div><div id="lyList"></div><div class="lyfoot"><button type="button" id="lyAdd">＋ New layer</button></div></div>
     <div id="tools" role="toolbar" aria-label="Tools">
       <button data-tool="sel" class="tool" title="Tap a line to pick the whole line: delete, break, thickness, cut"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3 L19 12 L12.5 13.5 L16 20.5 L13.2 21.8 L9.8 14.8 L5 19 Z" fill="currentColor"/></svg><span>Select</span></button>
       <button data-tool="p2p" class="tool" title="Tap point to point for straight lines; drag a line to bend it"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 L11 7 L20 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="4" cy="19" r="2.3" fill="currentColor"/><circle cx="11" cy="7" r="2.3" fill="currentColor"/><circle cx="20" cy="15" r="2.3" fill="currentColor"/></svg><span>Point to point</span></button>
@@ -75,6 +76,7 @@
       <button data-tool="edge" class="tool" title="Trace edge: draw a line alongside another, at a distance you set"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5 C8 4.5, 16 4.5, 20.5 17.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M5.2 19.2 C9 8.2, 15 8.2, 18.8 19.2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="2.4 2"/></svg><span>Trace edge</span></button>
       <button data-tool="restore" class="tool" title="Restore: put just the lines or points you pick back to how they were before your last change"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 A7 7 0 1 0 8 6.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M4 4.5 V9 H8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span>Restore</span></button>
       <button data-tool="text" class="tool txtool" title="Name: type a name or words, pick a font - tap a name to change it"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 L8.2 5 h1.8 L15.2 19 h-2.4 l-1.3-3.7 H6.6 L5.3 19 Z M7.3 13.3 h3.5 L9.1 8.2 Z" fill="currentColor"/><path d="M15.5 17.5 l5-5 1.6 1.6 -5 5 -2.1 .5 Z" fill="currentColor"/></svg><span>Name</span></button>
+      <button data-tool="arr" class="tool" title="Arrange: pick lines, then space them evenly, line them up, size or copy them, or put them on a layer"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="4" height="10" fill="currentColor"/><rect x="10" y="4" width="4" height="16" fill="currentColor"/><rect x="18" y="7" width="4" height="10" fill="currentColor"/><path d="M6.5 12h3M14.5 12h3" stroke="currentColor" stroke-width="1.6"/></svg><span>Arrange</span></button>
     </div>
     <div id="editBar" class="editbar">
       <span class="editlbl">Editing:</span>
@@ -134,6 +136,24 @@
           <div class="cnrow"><label>Size %<input type="number" id="cnPct" inputmode="decimal" min="1" max="5000" step="1"></label><label>Turn °<input type="number" id="cnRot" inputmode="decimal" min="-360" max="360" step="1"></label><button id="cnRm" aria-label="Turn 15 degrees left">⟲15°</button><button id="cnRp" aria-label="Turn 15 degrees right">⟳15°</button><button id="cnR90" aria-label="Turn 90 degrees">90°</button></div>
           <div class="cnrow cnflip"><button id="cnFH" title="Mirror it left to right">↔ Flip horizontal</button><button id="cnFV" title="Mirror it top to bottom">↕ Flip vertical</button></div>
           <div class="nudge cnnudge"><span class="lbl2">Move</span><button data-cnnudge="-1,0" aria-label="Move left">◀</button><button data-cnnudge="0,-1" aria-label="Move up">▲</button><button data-cnnudge="0,1" aria-label="Move down">▼</button><button data-cnnudge="1,0" aria-label="Move right">▶</button><select id="cnStep" aria-label="Move step"><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></div>
+        </div>
+      </div>
+      <div data-opts="arr" class="topts t4p" id="arBox" hidden>
+        <div class="t4h">Tap lines to pick them (tap again to drop), or drag a box round them. Drag a picked line to move them all.</div>
+        <div class="t4h" id="arHint"></div>
+        <div class="t4b"><button type="button" id="arAll">▣ Whole layer</button><button type="button" id="arClear" hidden>✕ Clear pick</button></div>
+        <div id="arCtl" hidden>
+          <div class="arrow"><span class="arl">Space evenly</span><button type="button" data-arsp="x" class="accent">↔ Across</button><button type="button" data-arsp="y" class="accent">↕ Down</button></div>
+          <div class="seg arseg"><button type="button" data-armode="gap">Equal gaps</button><button type="button" data-armode="ctr">Equal centres</button></div>
+          <div class="arrow aral"><span class="arl">Line up</span><button type="button" data-aral="l" title="Left edges">⇤</button><button type="button" data-aral="c" title="Centres (across)">⇔</button><button type="button" data-aral="r" title="Right edges">⇥</button><button type="button" data-aral="t" title="Tops">⤒</button><button type="button" data-aral="m" title="Middles (down)">⇕</button><button type="button" data-aral="b" title="Bottoms">⤓</button></div>
+          <details class="more" id="arMore"><summary>More: exact gap, copies, size, layer</summary>
+            <div class="stepper"><span class="lbl2">Gap</span><button type="button" id="arGapM" aria-label="Less">−</button><input type="number" id="arGap" class="num" inputmode="decimal" min="0" max="1000" step="0.5" value="5"><span class="u">mm</span><button type="button" id="arGapP" aria-label="More">+</button></div>
+            <div class="arrow"><span class="arl">Set this gap</span><button type="button" data-argap="x">↔ Across</button><button type="button" data-argap="y">↕ Down</button></div>
+            <div class="stepper"><span class="lbl2">Copies</span><button type="button" id="arNM" aria-label="Fewer">−</button><input type="number" id="arN" class="num" inputmode="numeric" min="1" max="200" step="1" value="4"><button type="button" id="arNP" aria-label="More">+</button></div>
+            <div class="arrow"><span class="arl">Copy, spaced by the gap</span><button type="button" data-arcp="y">↓ Rows</button><button type="button" data-arcp="x">→ Across</button></div>
+            <div class="stepper"><span class="lbl2">Size</span><button type="button" id="arSzM" aria-label="Smaller">−10%</button><input type="number" id="arPct" class="num" inputmode="decimal" min="1" max="2000" step="1" value="100"><span class="u">%</span><button type="button" id="arSzP" aria-label="Bigger">+10%</button></div>
+            <select id="arLySel" aria-label="Put the picked lines on a layer"></select>
+          </details>
         </div>
       </div>
       <div data-opts="text" class="topts t4p" id="txBox" hidden>
@@ -409,6 +429,7 @@
     <label class="full"><span class="hint brdhint"></span></label>
     <div class="full lzrow"><button id="lzSheetBtn">▦ Blank &amp; copies…</button><button id="burnReset">↺ Reset to defaults</button></div>
     <label class="full"><span class="hint">Defaults: Etch lines Vector 25% at 3000 mm/min. Cut Vector 100% at 1000 mm/min, 3 passes, each cut line gets all its passes, holes first. Your changes are kept on this device.</span></label></div></details>
+  <div id="lyExpRow" class="lyexp" hidden><label class="chk"><input type="checkbox" id="lyVisOnly"> Export visible layers only</label><div class="hint" id="lyExpNote"></div></div>
   <label class="lzhow">Save as <select id="lzHow"><option value="zip">One .zip (Windows: right-click › Extract All)</option><option value="files">Separate files</option><option value="share">Share (send to laptop, Drive…)</option><option value="svg">SVG artwork only</option></select></label>
   <div class="lzbbtn"><button id="lzDlgCancel">Cancel</button><button id="lzDlgGo" class="accent">Export</button></div></dialog>
 <script src="js/wayland-design.js"></script>
@@ -428,5 +449,7 @@
 <script src="js/zoomkit.js"></script>
 <script src="js/restore.js"></script>
 <script src="js/text.js"></script>
+<script src="js/layers.js"></script>
+<script src="js/arrange.js"></script>
 </body>
 </html>

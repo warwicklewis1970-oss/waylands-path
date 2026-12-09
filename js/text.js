@@ -98,7 +98,7 @@ window.TX = (() => {
   const curSpec = () => T.want && T.want.id === T.cur ? T.want : T.ghost && T.ghost.id === T.cur ? T.ghost : specOf(T.cur);
   function boxOf(list) { const b = BZ.bbox(list); return b; }
   function hitText(u, e) { const t = tol(e) * 0.5; let best = null, ba = Infinity;
-    for (const p of S.paths) { if (!p.tx) continue; const b = BZ.bbox([p]); if (!b) continue; if (u[0] >= b.x0 - t && u[0] <= b.x1 + t && u[1] >= b.y0 - t && u[1] <= b.y1 + t) { const a = (b.x1 - b.x0 + 2 * t) * (b.y1 - b.y0 + 2 * t); if (a < ba) { ba = a; best = p.tx; } } }
+    for (const p of S.paths) { if (!p.tx || (window.LY && !LY.usable(p))) continue; const b = BZ.bbox([p]); if (!b) continue; if (u[0] >= b.x0 - t && u[0] <= b.x1 + t && u[1] >= b.y0 - t && u[1] <= b.y1 + t) { const a = (b.x1 - b.x0 + 2 * t) * (b.y1 - b.y0 + 2 * t); if (a < ba) { ba = a; best = p.tx; } } }
     if (best && !specOf(best)) return null; return best; }
   function plainHit(u, e) { let best = null; S.paths.forEach((p, pi) => { if (p.tx || p.n.length < 2) return; const r = BZ.nearest(p, u, 0.3); if (r && r.d <= tol(e) && (!best || r.d < best.d)) best = { pi, d: r.d, pt: r.pt }; }); return best; }
   function curK() { const b = bbAll(); if (b && b.w > 0) return S.widthMm / b.w; if (S.src && S.src.w) return S.widthMm / S.src.w; return 1; }
@@ -111,9 +111,10 @@ window.TX = (() => {
     let sp = Object.assign({}, spec); if (sp.fit && !sp.ln) sp.h = fitH(o, sp);
     const lines = (sp.s || '').trim() ? build(o, sp) : [];
     undoPoint(kind || 'type');
-    const idx = S.paths.findIndex(p => p.tx === sp.id); S.paths = S.paths.filter(p => p.tx !== sp.id);
+    const idx = S.paths.findIndex(p => p.tx === sp.id), oldLy = idx >= 0 ? S.paths[idx].ly : null; S.paths = S.paths.filter(p => p.tx !== sp.id);
     if (lines.length) { const store = Object.assign({}, sp); if (store.ln) store.ln = Object.assign({}, store.ln);
-      lines.forEach((p, i) => { p.tx = sp.id; p.uid = 'tx' + sp.id; if (sp.cut) { p.cut = true; p.uc = 1; S.cutOn = true; } if (i === 0) p.txt = store; });
+      lines.forEach((p, i) => { p.tx = sp.id; if (window.LY && LY.on()) p.ly = oldLy || LY.namesId(true); // v5.17: names go on the Names layer
+        p.uid = 'tx' + sp.id; if (sp.cut) { p.cut = true; p.uc = 1; S.cutOn = true; } if (i === 0) p.txt = store; });
       S.paths.splice(idx >= 0 ? Math.min(idx, S.paths.length) : S.paths.length, 0, ...lines); T.ghost = null; }
     else T.ghost = Object.assign({}, spec);
     keepScale(); changed(); if (sp.fit && !sp.ln) { const hb = $('txH'); if (hb && document.activeElement !== hb) hb.value = r2(sp.h); }

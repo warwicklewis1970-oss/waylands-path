@@ -39,6 +39,18 @@ Your last project is kept on the device (IndexedDB).
 - If a trace finds no outside edge, a red outer cut line is made automatically.
 - **Draw / pen**: a stylus is never treated as a second finger; the palm is ignored while the pen is down; an extra finger no longer cancels a stroke; ink appears from the first pixel (no dead zone), every pen sample is used, and the live stroke is drawn on its own layer without redrawing the picture. Smoothing happens on pen-up.
 
+## v5.17 - ▦ Arrange (space lines evenly) + ▤ Layers
+
+- New **Arrange** tool (next to Name). Tap lines to pick them (tap again to unpick) or drag a box round them. Lines that touch or sit inside each other move as one piece, and a typed name moves as one piece.
+- **Space evenly ↔ Across / ↕ Down** (needs 3 or more pieces): *Equal gaps* (same space between them) or *Equal centres* (same distance centre to centre). The two end pieces stay where they are.
+- **Line up**: left, centre, right, top, middle, bottom.
+- **More ▸** *Gap* in mm + *Set this gap* ↔/↕ (exact mm gaps); *Copies* + *↓ Rows / → Across* (copies spaced by the gap: with Equal centres, 3 mm = rows exactly 3 mm apart, good for hatching); *Size* −10% / % / +10% (holes and slots keep their mm size); *Put on layer…*. Drag a picked piece to move it. ↶ Undo works for all of it.
+- New **▤ Layers** button in the bottom bar (shows the layer you are editing). A slim sheet lists the layers: 👁 show/hide, 🔒 lock, tap the name to edit that layer (only that layer can be changed, the others show faded), ⋯ for *Move / size layer*, *Put picked lines here*, Rename, ▲ ▼ order, 🗑 Delete (asks first, ↶ Undo brings it back). ＋ New layer.
+- Names typed with the Name tool go on their own **Names** layer automatically once layers are used. Layers are saved in the project and the `.wayland.json` (`S.layers`, `p.ly`); older files open with everything on "Layer 1". Wayland Forge and Waylands Post get all lines as before.
+- Layers do not change what is ETCH and what is CUT, and do not change the burn order (etch first, cut holes first, outer cut last).
+- **Export:** every layer is burned, hidden or not, unless you tick **Export visible layers only** in Burn settings (only shown when a layer is hidden). Then hidden layers are left out; the rest keep their exact mm size.
+- Laser files: unchanged for any design where Arrange/Layers have not been used (checked byte for byte against v5.16).
+
 ## v5.16 - ✏️ Name tool (personalise a design)
 
 - New **Name** tool (bottom row of tools). Tap an empty spot to add a name, or tap a name to change it. Type it, pick a font, set the **Letter height** (height of a capital letter, in mm), ✓ Done, then **📤 Export**.
