@@ -330,10 +330,15 @@
       </div>
       <div id="lineCtl">
       <div class="lbl">How to read it</div>
-      <div class="seg wide4 wrap3" id="tengine"><button data-teng="auto">Auto<br>(best)</button><button data-teng="sharp">Sharp<br>trace</button><button data-teng="exact">Outline<br>(exact shapes)</button><button data-teng="centre">Centre<br>line</button><button data-teng="v512">Previous<br>tracer</button><button data-teng="classic">Old<br>tracer</button></div>
-      <div class="hint"><b>Auto</b> (v5.15): line art is traced by the new <b>Sharp trace</b> - straight lines dead straight, corners sharp, thick strokes outlined, thin pen lines as one centre line, nothing skipped. Shaded photos keep the older tracer. <b>Previous tracer</b> is v5.12-v5.14 Auto, <b>Old tracer</b> is v5.11, in case you want to compare.</div>
+      <div class="seg wide4 wrap3" id="tengine"><button data-teng="smart">✨ Smart<br>trace</button><button data-teng="auto">Auto<br>(v5.17)</button><button data-teng="sharp">Sharp<br>trace</button><button data-teng="exact">Outline<br>(exact shapes)</button><button data-teng="centre">Centre<br>line</button><button data-teng="v512">Previous<br>tracer</button><button data-teng="classic">Old<br>tracer</button></div>
+      <div class="hint"><b>✨ Smart trace</b> (new, default for new pictures): works out by itself if the picture is line art, a colour illustration or a photo, enlarges small pictures, and draws smooth curves with fewer points. <b>Auto (v5.17)</b>: line art is traced by <b>Sharp trace</b> - straight lines dead straight, corners sharp, thick strokes outlined, thin pen lines as one centre line. <b>Previous tracer</b> is v5.12-v5.14 Auto, <b>Old tracer</b> is v5.11, in case you want to compare.</div>
       <div class="row"><button class="grow" data-keeppic="1">🖼 Keep as picture (no trace)</button></div>
       <div class="hint">Use this when your picture needs no cut lines - it is etched exactly as it is (dark burns, white is skipped), nothing is traced or changed. Saves a Line To Line .nc file for LaserGRBL.</div>
+      <div id="smartRow" hidden><div class="lbl">Traced as</div>
+      <div class="seg wide4" id="smkind"><button data-smkind="auto">Auto<br>detect</button><button data-smkind="line">Line<br>art</button><button data-smkind="colour">Colour<br>layers</button><button data-smkind="photo">Photo</button></div>
+      <div id="smColRow" hidden><label class="rg"><span>Colours</span><input type="range" id="smCols" min="2" max="8" step="1" value="6"><output id="smColsOut">6</output></label>
+      <div class="row"><label class="chk"><input type="checkbox" id="smPoster"> Posterised colour layers (for photos)</label></div></div>
+      <div class="row" id="smKeepRow" hidden><button class="grow" data-keeppic="1">🖼 Keep as picture (no trace)</button></div></div>
       <div class="lbl">The drawing is</div>
       <div class="seg wide3" id="tmode"><button data-tmode="normal">Dark lines on light paper</button><button data-tmode="light">Light lines on dark</button><button data-tmode="auto">Auto</button></div>
       <div id="faintRow"><label class="rg"><span>Remove faint lines</span><input type="range" id="faint" min="0" max="10" step="1" value="4"><output id="faintOut">4</output></label>
@@ -435,6 +440,7 @@
 <script src="js/wayland-design.js"></script>
 <script src="js/bez.js"></script>
 <script src="js/trace.js"></script>
+<script src="js/smart.js"></script>
 <script src="js/svgin.js"></script>
 <script src="js/laser.js"></script>
 <script src="js/app.js"></script>

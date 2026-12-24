@@ -1,6 +1,6 @@
 // Waylands Path v4 - app: open a line drawing or SVG, trace, edit Bezier paths (simple Inkscape-style node tool), laser export, save.
 'use strict';
-const APP_VERSION = 'v5.17';
+const APP_VERSION = 'v5.18';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -99,7 +99,7 @@ function paint() { paintN++; const d = window.devicePixelRatio || 1, W = cv.widt
       else if (EDIT_TOOLS.includes(tool)) lg.innerHTML = '<b class="etch">ETCH mode</b> · <b class="cut">cut lines</b> are faded and locked';
       else lg.innerHTML = '<b class="cut">Red = CUT through</b> · <b class="etch">Black = ETCH</b>'; } }
   ctx.save(); ctx.globalAlpha = fadeEtch ? 0.2 : 1;
-  ctx.strokeStyle = fadeEtch ? '#6a6a6a' : '#151515'; ctx.lineWidth = 1.6 * px; ctx.beginPath(); S.paths.forEach(p => { if (!p.cut && (!window.T4 || T4.plain(p)) && (!window.LY || LY.drawn(p))) tracePath(p); }); ctx.stroke(); if (window.T4) T4.paintThick(px);
+  if (!(window.LY && LY.paintColours && !fadeEtch && LY.paintColours(px))) { ctx.strokeStyle = fadeEtch ? '#6a6a6a' : '#151515'; ctx.lineWidth = 1.6 * px; ctx.beginPath(); S.paths.forEach(p => { if (!p.cut && (!window.T4 || T4.plain(p)) && (!window.LY || LY.drawn(p))) tracePath(p); }); ctx.stroke(); } if (window.T4) T4.paintThick(px);
   ctx.restore();
   // CUT mode with a point tool: show the dots of the cut lines so they can be dragged
   if (cutMode && (tool === 'p2p' || tool === 'cutout' || tool === 'sel')) { let n = 0; ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e03131'; ctx.lineWidth = 2 * px;
@@ -164,7 +164,7 @@ function makeCut(auto) { if (!auto) S.noAutoCut = 0; const e = etch(); if (!e.le
 let worker = null, workerReady = false, wid = 0, traceT = null, readyT = null; const pending = new Map();
 const WORKER_READY_MS = 6000, WORKER_JOB_MS = 90000;
 function runMain(job) { $('busy').textContent = 'Tracing on this screen (slower)…'; $('busy').hidden = false;
-  setTimeout(() => { let r; try { r = T.run(job.img, job.opts); } catch (err) { r = { error: String(err && err.message || err) }; } job.res(r); }, 30); }
+  setTimeout(() => { let r; try { r = job.opts.engine === 'smart' && window.SM ? SM.smart(job.img, job.opts) : T.run(job.img, job.opts); } catch (err) { r = { error: String(err && err.message || err) }; } job.res(r); }, 30); }
 function workerFailed(why) { if (!worker && !pending.size) return; try { worker && worker.terminate(); } catch (e) { /* */ } worker = null; workerReady = false; clearTimeout(readyT);
   const jobs = [...pending.values()]; pending.clear(); jobs.forEach(j => clearTimeout(j.t)); toast(`The tracing helper ${why}, so tracing runs on this screen instead (a little slower).`, 5000); jobs.forEach(runMain); }
 try { worker = new Worker('js/worker.js');
@@ -179,10 +179,21 @@ let traceSeq = 0;
 async function retrace(record = true) { if (!srcImg) return; const seq = ++traceSeq; $('busy').textContent = 'Tracing…'; $('busy').hidden = false;
   let r; try { r = await runTrace(srcImg, S.trace); } catch (err) { r = { error: String(err && err.message || err) }; } if (seq !== traceSeq) return; $('busy').hidden = true;
   if (r.error) { toast('Tracing failed: ' + r.error, 4000); return; } if (record) pushUndo(); lw = r.lw || 0; lastTr = r;
+  // v5.18 Smart colour: each colour gets its own layer (v5.17 Layers). Earlier colour layers of a previous Smart colour trace are replaced.
+  if (r.engine === 'smart' && r.layers && r.layers.length) { const names = S.paths.filter(p => p.tx); S.layers = r.layers.map(l => ({ id: l.id, name: l.name, hide: 0, lock: 0, col: l.col }));
+    if (names.length) S.layers.push({ id: 'N1', name: 'Names', hide: 0, lock: 0 }); S.lyA = S.layers[0].id; S.lyColour = 1; }
+  else if (S.lyColour && !(r.engine === 'smart' && r.layers)) { /* leaving colour mode: keep the lines, drop the colour layers */ delete S.layers; delete S.lyA; delete S.lyColour; delete S.lyVisOnly; for (const p of r.paths) { delete p.ly; delete p.col; } }
   const keepUC = record ? S.paths.filter(p => p.cut && p.uc && !p.tx).map(p => BZ.clone(p)) : [], keepTX = record ? S.paths.filter(p => p.tx).map(p => BZ.clone(p)) : []; S.paths = r.paths; if (window.HIST) HIST.reset(); clearSel(); pen = null; if (S.noAutoCut) S.paths = S.paths.filter(p => !p.cut || p.uc || p.hole);
   if (keepUC.length) { for (const k of keepUC) { const kb = BZ.bbox([k]), m = S.paths.findIndex(q => !q.cut && q.z && (b => Math.abs(b.x0 - kb.x0) + Math.abs(b.y0 - kb.y0) + Math.abs(b.x1 - kb.x1) + Math.abs(b.y1 - kb.y1) < 4)(BZ.bbox([q]))); if (m >= 0) S.paths.splice(m, 1); S.paths.push(k); } toast(`Traced again - your ${keepUC.length} cut out${keepUC.length > 1 ? 's were' : ' was'} kept`, 3500); }
   if (keepTX.length) S.paths.push(...keepTX); // v5.16: names typed with the Name tool stay when the picture is traced again
   const nc = r.paths.filter(p => p.cut).length;
+  if (r.engine === 'smart') { const sm = r.smart || {}, KN = { line: 'line art (black and white)', colour: 'colour illustration', photo: 'photo' };
+    const det = `<b>Detected: ${KN[sm.detected] || 'line art'}</b>${sm.kind !== sm.detected ? ` - traced as ${KN[sm.kind]}` : ''}. `;
+    const up = sm.up ? ` Small picture enlarged ${sm.up}× on this device before tracing (${sm.from[0]} × ${sm.from[1]} px).` : '';
+    if (r.layers) $('traceInfo').innerHTML = det + `<b>✨ Smart colour</b>: ${r.layers.length} colour layer${r.layers.length > 1 ? 's' : ''} (${r.layers.map(l => l.name).join(', ')}), ${r.paths.length} lines, ${r.nodes} points. Neighbouring colours share one edge. Each colour is etched. Hide or delete a colour in <b>▤ Layers</b>.${up}`;
+    else if (r.photoTrace) $('traceInfo').innerHTML = det + `A photo usually looks best with <b>🖼 Keep as picture</b> (etched as it is). Or try <b>Posterised colour layers</b> below, or the older photo tracer. ${r.paths.length} lines.${up}`;
+    else $('traceInfo').innerHTML = det + `<b>✨ Smart trace</b>: ${r.paths.length - nc} lines, ${r.nodes} points, smooth curves with sharp corners and straight lines kept.${up} ${nc ? 'Red cut line found round the design.' : ''} Not what you wanted? Pick another way under <b>Traced as</b>.`;
+  } else
   if (r.mode === 'photo') $('traceInfo').innerHTML = `Photo: ${r.paths.length} lines, ${r.nodes} points. Fewer lines: lower <b>Detail</b> or raise <b>Ignore small bits</b>. Wobbly: raise <b>Smoothness</b>. Then tidy up with Eraser, Clear space and Draw over the faint photo. No cut line is added for a photo - for a cut-out shape use <b>⬡ Add shape</b> (or Make cut in Size &amp; cut).`; else
   if (r.engine === 'sharp') $('traceInfo').innerHTML = `<b>Sharp trace</b>: ${r.paths.length - nc} lines, ${r.nodes} points. Straight lines are dead straight, corners stay sharp, thick strokes are traced round the edge and thin pen lines become one clean line down the middle. ${r.thickPaths ? r.thickPaths + ' thick shape' + (r.thickPaths > 1 ? 's' : '') + (r.thinLines ? ', ' : '. ') : ''}${r.thinLines ? r.thinLines + ' thin line' + (r.thinLines > 1 ? 's' : '') + '. ' : ''}${nc ? 'Red cut line found round the design.' : '<span class="warn">No outside edge found.</span>'} Not what you wanted? Try <b>Outline</b> / <b>Centre line</b> / <b>Previous tracer</b> / <b>Old tracer</b> above, or <b>Keep as picture</b> to etch the picture as it is. Detail: higher keeps tiny bits.`; else
   if (r.engine === 'exact' || r.engine === 'centre') $('traceInfo').innerHTML = (r.engine === 'exact'
@@ -193,7 +204,7 @@ async function retrace(record = true) { if (!srcImg) return; const seq = ++trace
   else
   $('traceInfo').innerHTML = `${r.paths.length - nc} lines, ${r.nodes} points, drawn line ≈ ${f1(r.lw)} px wide. ${r.darkBg ? 'Auto: light shapes on a dark background (if that is wrong, tap <b>Dark lines on light paper</b>).' : r.mode === 'light' ? 'Light lines on dark.' : r.mode === 'normal' ? 'Dark lines on light paper.' : 'Auto: dark lines on light paper.'} ${nc ? 'Red cut line found around the design.' : '<span class="warn">No outside edge found.</span>'}${r.solids ? ` ${r.solids} solid dark shape${r.solids > 1 ? 's' : ''} (windows, hinges…) traced round the edge.` : ''}${r.gaps ? ` Closed ${r.gaps} small gap${r.gaps > 1 ? 's' : ''}.` : ''}${r.parts > 1 ? ` <span class="warn">${r.parts - 1} part(s) sit apart from the main design and are outside the cut line.</span>` : ''}`;
   // photos: no automatic cut line (on a busy photo it would cut many small holes) - add a shape or Make cut by choice
-  photoBgUI(); changed(); if (!S.noAutoCut && S.trace.kind !== 'photo' && !hasOuterCut() && etch().length) makeCut(true); }
+  photoBgUI(); changed(); if (!S.noAutoCut && S.trace.kind !== 'photo' && !hasOuterCut() && etch().length) makeCut(true); smartUI(); }
 function traceSoon() { clearTimeout(traceT); traceT = setTimeout(() => retrace(true), 160); }
 // ---------- opening files ----------
 async function openFile(file, kind = 'line') { if (!file) return;
@@ -212,11 +223,11 @@ async function openFile(file, kind = 'line') { if (!file) return;
     // v5.15: the picture is no longer squeezed or re-compressed on the way in. Line art keeps up to 3000 px and is stored lossless (PNG); only the Old tracer and shaded photos keep the smaller 1600 px / JPEG copy
     let cv = draw(1600), pngOut = alphaOk, big = Math.max(el.width, el.height) > 1600;
     if (kind !== 'photo' && engPref !== 'classic') { let keep = false;
-      if (engPref === 'sharp') keep = true;
+      if (engPref === 'sharp' || engPref === 'smart') keep = true; // v5.18 Smart: always keep the full picture (colour included), lossless, up to 3000 px
       else { try { const d0 = cv.g.getImageData(0, 0, cv.w, cv.h), im0 = { data: d0.data, w: cv.w, h: cv.h }; keep = engPref === 'auto' ? T.isLineArt(im0).ok : T.isClean(im0).clean; } catch (e) { /* */ } }
-      if (keep) { pngOut = true; if (big) cv = draw(engPref === 'auto' || engPref === 'sharp' ? 3000 : 2400); } }
+      if (keep) { pngOut = true; if (big) cv = draw(engPref === 'auto' || engPref === 'sharp' || engPref === 'smart' ? 3000 : 2400); } }
     const { c, w, h } = cv, url = c.toDataURL(pngOut ? 'image/png' : 'image/jpeg', 0.92);
-    startProject(name); S.trace.engine = engPref; S.trace.kind = kind === 'photo' ? 'photo' : 'line'; if (S.trace.kind === 'photo') { S.trace.photo = photoLast(); S.showPhoto = true; } traceKindUI(); syncInputs();
+    startProject(name); S.trace.engine = engPref; if (engPref === 'smart') { delete S.trace.smartKind; delete S.trace.poster; } // v5.18: every new picture is detected afresh (nothing stored until he picks an override) S.trace.kind = kind === 'photo' ? 'photo' : 'line'; if (S.trace.kind === 'photo') { S.trace.photo = photoLast(); S.showPhoto = true; } traceKindUI(); syncInputs();
     S.src = { kind: 'image', w, h, url }; $('sec-trace').hidden = false; await setSource(url); $('srcInfo').textContent = `${file.name} · ${w} × ${h} px.`;
     enterApp(); openSec('sec-trace', false); closeMenu(); fit(); await retrace(false); fit(); }
   catch (e) { console.error(e); toast(e.message || 'Could not open that file.', 4000); } }
@@ -261,7 +272,7 @@ function syncInputs() { $('nameBtn').textContent = (S.name || 'Untitled') + ' �
   traceModeUI(); traceKindUI(); traceEngineUI(); photoBgUI(); $('faint').value = S.trace.faint == null ? 4 : S.trace.faint; $('faintOut').textContent = $('faint').value; sheetUI(); $('straighten').checked = S.trace.straighten !== false; $('showPhoto').checked = S.showPhoto; $('widthMm').value = S.widthMm; $('lineMm').value = S.lineMm;
   $('cutOn').checked = S.cutOn; $('cutOff').value = S.cutOff; $('cutTight').value = S.cutTight || 8; $('cutTightOut').textContent = S.cutTight || 8; $('gapMm').value = S.gapMm; $('shortMm').value = S.shortMm; $('sec-trace').hidden = !(S.src && S.src.kind === 'image'); lzUI(); cutInfo(); }
 // v5.12 how the picture is read: Auto (exact outline for clean black-and-white, centre line for hair-thin pen lines), Outline, Centre line, or the older tracer
-let engPref = 'auto', lastTr = null;
+let engPref = 'smart', lastTr = null; // v5.18: new pictures use ✨ Smart trace; saved projects keep the tracer they were made with
 // v5.15 Keep as picture (no trace): etch the original picture untouched, as a raster (Line To Line), instead of tracing it
 function picCanvas() { if (!srcEl && !srcImg) return null; const wmm = S.widthMm, pxmm = 10, pw = Math.max(1, Math.round(wmm * pxmm)), ph = Math.max(1, Math.round(wmm * pxmm * S.src.h / S.src.w)), c = document.createElement('canvas'); c.width = pw; c.height = ph; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, pw, ph); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   // shrink in halves so a big picture is averaged, not skipped
@@ -274,7 +285,17 @@ function savePicture() { let o; try { o = pictureBuild(); } catch (e) { toast(e.
   $('exOut').innerHTML = `<div class="ok">${esc(o.file)} saved to Downloads - the picture itself, not traced.</div><div class="hint">${f1(o.wmm)} × ${f1(o.hmm)} mm, Line To Line, ${o.b.P}% power at F${o.b.F}${o.b.passes > 1 ? ' × ' + o.b.passes : ''}. Dark parts burn, white is skipped, greys burn lighter. 0,0 is the bottom-left corner of the picture. In LaserGRBL: File › Open File › pick the .nc › Start. Do a small test burn first - a picture takes much longer to engrave than a line drawing.</div>`; toast('Picture saved - not traced'); }
 function keepPicture() { if (!srcImg) { toast('Open a picture first.'); return; } $('exOut').innerHTML = ''; openSec('sec-export', true); savePicture(); }
 document.querySelectorAll('[data-keeppic]').forEach(b => b.onclick = keepPicture);
-function traceEngineUI() { const e = S.trace.engine || 'classic'; document.querySelectorAll('[data-teng]').forEach(b => b.classList.toggle('on', b.dataset.teng === e)); if ($('faintRow')) $('faintRow').hidden = e === 'exact' || e === 'centre' || e === 'sharp'; }
+// v5.18 Smart trace controls: "Traced as" override, number of colours, posterised layers for photos
+function smartUI() { const e = S.trace.engine || 'classic', sm = e === 'smart'; if ($('smartRow')) $('smartRow').hidden = !sm; if (!sm) return;
+  const k = S.trace.smartKind || 'auto'; document.querySelectorAll('[data-smkind]').forEach(b => b.classList.toggle('on', b.dataset.smkind === k));
+  const det = lastTr && lastTr.engine === 'smart' && lastTr.smart ? (k === 'auto' ? lastTr.smart.kind : k) : k;
+  if ($('smColRow')) $('smColRow').hidden = !(det === 'colour' || det === 'photo'); if ($('smKeepRow')) $('smKeepRow').hidden = det !== 'photo';
+  if ($('smCols')) { $('smCols').value = S.trace.colours || 6; $('smColsOut').textContent = $('smCols').value; } if ($('smPoster')) $('smPoster').checked = !!S.trace.poster; }
+document.querySelectorAll('[data-smkind]').forEach(b => b.onclick = () => { S.trace.smartKind = b.dataset.smkind; smartUI(); traceSoon(); });
+if ($('smCols')) $('smCols').addEventListener('input', e => { S.trace.colours = +e.target.value; $('smColsOut').textContent = e.target.value; });
+if ($('smCols')) $('smCols').addEventListener('change', () => traceSoon());
+if ($('smPoster')) $('smPoster').addEventListener('change', e => { S.trace.poster = e.target.checked ? 1 : 0; if (e.target.checked) S.trace.smartKind = 'photo'; smartUI(); traceSoon(); });
+function traceEngineUI() { const e = S.trace.engine || 'classic'; document.querySelectorAll('[data-teng]').forEach(b => b.classList.toggle('on', b.dataset.teng === e)); if ($('faintRow')) $('faintRow').hidden = e === 'exact' || e === 'centre' || e === 'sharp' || e === 'smart'; smartUI(); }
 document.querySelectorAll('[data-teng]').forEach(b => b.onclick = () => { S.trace.engine = engPref = b.dataset.teng; traceEngineUI(); traceSoon(); });
 $('detail').addEventListener('input', e => { S.trace.detail = +e.target.value; $('detailOut').textContent = S.trace.detail; traceSoon(); });
 $('corners').addEventListener('input', e => { S.trace.corners = +e.target.value; $('cornersOut').textContent = S.trace.corners; traceSoon(); });
@@ -734,7 +755,7 @@ let deferred = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('installBtn').hidden = false; });
 $('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; };
 window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
-$('homeVer').textContent = 'Waylands Path ' + APP_VERSION + ' · works offline · new: ▦ Arrange (space lines evenly), ▤ Layers, ✋ Hand mode (nothing changes by accident), 🔒 lock, a tools bar you can hide, Place mode for shapes and clones, and ↩ Restore for just the lines you pick. Before that: a much sharper, exact tracer for black-and-white pictures (Trace section: Auto / Outline / Centre line / Old tracer). New traces of the same picture give different, more accurate lines - check on screen before you burn. A saved v5.8 copy is still there if you need to go back. Draw the cut and Trace edge are unchanged'; $('verOut').textContent = APP_VERSION;
+$('homeVer').textContent = 'Waylands Path ' + APP_VERSION + ' · works offline · new: ✨ Smart trace (smooth curves, colour layers), ▦ Arrange (space lines evenly), ▤ Layers, ✋ Hand mode (nothing changes by accident), 🔒 lock, a tools bar you can hide, Place mode for shapes and clones, and ↩ Restore for just the lines you pick. Before that: a much sharper, exact tracer for black-and-white pictures (Trace section: Auto / Outline / Centre line / Old tracer). New traces of the same picture give different, more accurate lines - check on screen before you burn. A saved v5.8 copy is still there if you need to go back. Draw the cut and Trace edge are unchanged'; $('verOut').textContent = APP_VERSION;
 // ---------- updates: check on open and whenever the app comes back to the front; reload by itself when idle ----------
 $('verTag').textContent = APP_VERSION;
 let lastAct = Date.now(), updWant = null, updTimer = null;

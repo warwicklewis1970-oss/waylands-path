@@ -28,6 +28,11 @@ window.LY = (() => {
   const usable = p => { if (!on()) return true; const l = layer(lyOf(p)); return !l.hide && !l.lock; }; // Name tool: any layer that is shown and unlocked
   const visOnlyOn = () => on() && !!S.lyVisOnly && S.layers.some(l => l.hide);
   const expFilter = a => visOnlyOn() ? a.filter(visible) : a;
+  // v5.18: colour layers from Smart colour trace are shown in their colour on screen (laser files stay the same)
+  const colOf = p => { if (!on() || !p.ly) return null; const l = S.layers.find(x => x.id === p.ly); return l && l.col ? l.col : null; };
+  function paintColours(px) { if (!on() || !S.layers.some(l => l.col)) return false; const groups = new Map();
+    for (const p of S.paths) { if (p.cut || !drawn(p)) continue; const c = colOf(p) || '#1d1d1d'; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(p); }
+    ctx.save(); ctx.lineWidth = 1.6 * px; for (const [c, ps] of groups) { ctx.strokeStyle = c; ctx.beginPath(); ps.forEach(tracePath); ctx.stroke(); } ctx.restore(); return true; }
   function paintFaded(px) { if (!many() || !EDIT_TOOLS.includes(tool) || tool === 'text') return; ctx.save(); ctx.globalAlpha = 0.22; ctx.lineWidth = 1.4 * px;
     ctx.strokeStyle = '#555'; ctx.beginPath(); S.paths.forEach(p => { if (!p.cut && visible(p) && faded(p)) tracePath(p); }); ctx.stroke();
     ctx.strokeStyle = '#e03131'; ctx.beginPath(); S.paths.forEach(p => { if (p.cut && visible(p) && faded(p)) tracePath(p); }); ctx.stroke(); ctx.restore(); }
@@ -54,7 +59,7 @@ window.LY = (() => {
     el.innerHTML = rows.map(l => { const a = l.id === act().id; return `<div class="lyrow${a ? ' act' : ''}${l.hide ? ' hid' : ''}" data-ly="${l.id}">
       <button type="button" data-lyk="hide" class="lyic" aria-pressed="${!l.hide}" title="${l.hide ? 'Hidden - tap to show' : 'Shown - tap to hide'}">${l.hide ? '🚫' : '👁'}</button>
       <button type="button" data-lyk="lock" class="lyic" aria-pressed="${!!l.lock}" title="${l.lock ? 'Locked - tap to unlock' : 'Tap to lock'}">${l.lock ? '🔒' : '🔓'}</button>
-      <button type="button" data-lyk="act" class="lynm">${a ? '✎ ' : ''}${esc(l.name)} <small>${cnt(l.id)}</small></button>
+      <button type="button" data-lyk="act" class="lynm">${a ? '✎ ' : ''}${l.col ? `<i class="lycol" style="background:${esc(l.col)}"></i> ` : ''}${esc(l.name)} <small>${cnt(l.id)}</small></button>
       <button type="button" data-lyk="menu" class="lyic" aria-expanded="${L.menu === l.id}" title="More">⋯</button></div>${L.menu === l.id ? `<div class="lymenu" data-ly="${l.id}">
       <button type="button" data-lyk="pick">✥ Move / size layer</button>${picked ? `<button type="button" data-lyk="here">⇢ Put ${picked} picked here</button>` : ''}
       <button type="button" data-lyk="ren">✎ Rename</button><button type="button" data-lyk="up" aria-label="Move up">▲</button><button type="button" data-lyk="dn" aria-label="Move down">▼</button>
@@ -73,5 +78,5 @@ window.LY = (() => {
     const c = $('lyVisOnly'); if (c) c.addEventListener('change', () => { setVisOnly(c.checked); expUI(); });
     ui(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
-  return { L, on, list, act, lyOf, layer, init, stamp, namesId, many, visible, faded, drawn, editable, usable, visOnlyOn, expFilter, paintFaded, add, setActive, toggle, rename, moveUp, remove, moveLines, pickLayer, setVisOnly, ui, open, close };
+  return { paintColours, colOf, L, on, list, act, lyOf, layer, init, stamp, namesId, many, visible, faded, drawn, editable, usable, visOnlyOn, expFilter, paintFaded, add, setActive, toggle, rename, moveUp, remove, moveLines, pickLayer, setVisOnly, ui, open, close };
 })();

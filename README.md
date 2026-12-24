@@ -39,6 +39,16 @@ Your last project is kept on the device (IndexedDB).
 - If a trace finds no outside edge, a red outer cut line is made automatically.
 - **Draw / pen**: a stylus is never treated as a second finger; the palm is ignored while the pen is down; an extra finger no longer cancels a stroke; ink appears from the first pixel (no dead zone), every pen sample is used, and the live stroke is drawn on its own layer without redrawing the picture. Smoothing happens on pen-up.
 
+## v5.18 - ✨ Smart trace (smooth curves, auto-detect, colour layers, small pictures)
+
+- New **✨ Smart trace**, the default for NEW pictures. Saved designs keep the tracer they were made with, and all older choices stay: **Auto (v5.17)**, Sharp trace, Outline, Centre line, Previous tracer, Old tracer, Keep as picture.
+- **Smooth curves:** starts from the Sharp trace (straight lines snapped, sharp corners kept) and re-fits the outlines and centre lines with cubic Bézier curves, keeping the corner points. Far fewer points (e.g. 256 px logo 625 → 43). Points can still be edited. Laser files flatten the curves finely (0.02 mm), as before; no G2/G3 arcs are used.
+- **Auto-detect:** shows "Detected: line art / colour illustration / photo". **Traced as** lets you override: Auto detect, Line art, Colour layers, Photo.
+- **Colour illustration:** split into the main colours (Colours slider 2-8, default 6). Every border between colours is traced once, so neighbouring colours share one edge (no gaps, no double lines). Each border goes on the layer of the darker colour (or the non-background colour), so each colour is its own layer in ▤ Layers, shown in its colour on screen. All colours are etched. The background colour is not a layer. Hide a colour with 👁, or delete it; export burns all layers unless "Export visible layers only" is ticked.
+- **Photos:** suggests **Keep as picture**, or tick **Posterised colour layers** to split the photo into a few colour layers.
+- **Small pictures** (under about 1000 px) are enlarged 2-4× on the device (cubic enlargement + edge-directed smoothing, plus a light softening for stair-stepped pictures) before tracing. A note says when this was done. No online service.
+- Laser files: saved designs and all older tracer choices give exactly the same files as v5.17 (checked byte for byte). A NEW picture traced with Smart trace gets new, smoother lines - check the preview before burning. Colour layers mean more etched lines (every colour border).
+
 ## v5.17 - ▦ Arrange (space lines evenly) + ▤ Layers
 
 - New **Arrange** tool (next to Name). Tap lines to pick them (tap again to unpick) or drag a box round them. Lines that touch or sit inside each other move as one piece, and a typed name moves as one piece.
