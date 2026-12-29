@@ -1,6 +1,6 @@
 // Waylands Path v4 - app: open a line drawing or SVG, trace, edit Bezier paths (simple Inkscape-style node tool), laser export, save.
 'use strict';
-const APP_VERSION = 'v5.19';
+const APP_VERSION = 'v5.20';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -119,6 +119,7 @@ function paint() { paintN++; const d = window.devicePixelRatio || 1, W = cv.widt
   if (window.LY) LY.paintFaded(px);
   if (window.AR) AR.paint(px);
   if (window.AA) AA.paint(px);
+  if (window.TU) TU.paint(px);
   if (overlay && overlay.box) { const [a, b] = overlay.box; ctx.fillStyle = 'rgba(25,113,194,0.08)'; ctx.strokeStyle = '#1971c2'; ctx.lineWidth = px; ctx.setLineDash([5 * px, 4 * px]); ctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); ctx.setLineDash([]); }
   if (overlay && overlay.pt) { ctx.fillStyle = '#e8590c'; ctx.beginPath(); ctx.arc(overlay.pt[0], overlay.pt[1], 5 * px, 0, 7); ctx.fill(); } }
 const isSel = (pi, j) => sel.has(pi + ':' + j);
@@ -165,7 +166,7 @@ function makeCut(auto) { if (!auto) S.noAutoCut = 0; const e = etch(); if (!e.le
 let worker = null, workerReady = false, wid = 0, traceT = null, readyT = null; const pending = new Map();
 const WORKER_READY_MS = 6000, WORKER_JOB_MS = 90000;
 function runMain(job) { $('busy').textContent = 'Tracing on this screen (slower)…'; $('busy').hidden = false;
-  setTimeout(() => { let r; try { r = job.opts.engine === 'smart' && window.SM ? SM.smart(job.img, job.opts) : T.run(job.img, job.opts); } catch (err) { r = { error: String(err && err.message || err) }; } job.res(r); }, 30); }
+  setTimeout(() => { let r; try { let im_ = job.img, op_ = job.opts; if (op_.engine !== 'smart' && window.TN && TN.active(op_)) { const q = TN.prep(im_, op_, op_.kind !== 'photo'); im_ = q.img; op_ = q.opts; } r = op_.engine === 'smart' && window.SM ? SM.smart(im_, op_) : T.run(im_, op_); } catch (err) { r = { error: String(err && err.message || err) }; } job.res(r); }, 30); }
 function workerFailed(why) { if (!worker && !pending.size) return; try { worker && worker.terminate(); } catch (e) { /* */ } worker = null; workerReady = false; clearTimeout(readyT);
   const jobs = [...pending.values()]; pending.clear(); jobs.forEach(j => clearTimeout(j.t)); toast(`The tracing helper ${why}, so tracing runs on this screen instead (a little slower).`, 5000); jobs.forEach(runMain); }
 try { worker = new Worker('js/worker.js');
@@ -176,9 +177,21 @@ try { worker = new Worker('js/worker.js');
 function runTrace(img, opts) { return new Promise(res => { const job = { img, opts, res };
   if (worker) { const id = ++wid; job.t = setTimeout(() => { if (pending.has(id)) workerFailed('took too long'); }, WORKER_JOB_MS); pending.set(id, job); worker.postMessage({ id, img, opts }); }
   else runMain(job); }); }
-let traceSeq = 0;
-async function retrace(record = true) { if (!srcImg) return; const seq = ++traceSeq; $('busy').textContent = 'Tracing…'; $('busy').hidden = false;
-  let r; try { r = await runTrace(srcImg, S.trace); } catch (err) { r = { error: String(err && err.message || err) }; } if (seq !== traceSeq) return; $('busy').hidden = true;
+// v5.20 cancellable tracing for the Threshold / Smoothing sliders. Separate lanes; a new run stops the old one in the same lane.
+const tuneLanes = {};
+function cancelTune(name) { const L = tuneLanes[name]; if (!L || !L.cur) return; const c = L.cur; L.cur = null; clearTimeout(c.t); try { L.w.terminate(); } catch (e) { /* */ } L.w = null; c.res({ error: 'cancelled', cancelled: true }); }
+function runTuneTrace(img, opts, name) { cancelTune(name);
+  return new Promise(res => { let L = tuneLanes[name] || (tuneLanes[name] = { w: null, cur: null });
+    try { if (!L.w) L.w = new Worker('js/worker.js'); } catch (e) { runTrace(img, opts).then(res); return; }
+    const w = L.w, id = ++wid, c = { id, res }; L.cur = c;
+    const fallback = () => { if (L.cur !== c) return; clearTimeout(c.t); L.cur = null; try { w.terminate(); } catch (e) { /* */ } L.w = null; runTrace(img, opts).then(res); };
+    c.t = setTimeout(fallback, WORKER_JOB_MS);
+    w.onmessage = e => { if (!e.data || e.data.ready || e.data.id !== id) return; if (L.cur !== c) return; clearTimeout(c.t); L.cur = null; res(e.data); };
+    w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); fallback(); };
+    w.postMessage({ id, img, opts }); }); }
+let traceSeq = 0, tuneFullNext = false;
+async function retrace(record = true) { if (!srcImg) return; const seq = ++traceSeq; cancelTune('mainFull'); if (window.TU) TU.onRetrace(); $('busy').textContent = 'Tracing…'; $('busy').hidden = false;
+  let r; try { r = await (tuneFullNext ? (tuneFullNext = false, runTuneTrace(srcImg, S.trace, 'mainFull')) : runTrace(srcImg, S.trace)); } catch (err) { r = { error: String(err && err.message || err) }; } if (seq !== traceSeq || (r && r.cancelled)) return; $('busy').hidden = true;
   if (r.error) { toast('Tracing failed: ' + r.error, 4000); return; } if (record) pushUndo(); lw = r.lw || 0; lastTr = r;
   // v5.18 Smart colour: each colour gets its own layer (v5.17 Layers). Earlier colour layers of a previous Smart colour trace are replaced.
   if (r.engine === 'smart' && r.layers && r.layers.length) { const names = S.paths.filter(p => p.tx); S.layers = r.layers.map(l => ({ id: l.id, name: l.name, hide: 0, lock: 0, col: l.col }));
@@ -205,7 +218,7 @@ async function retrace(record = true) { if (!srcImg) return; const seq = ++trace
   else
   $('traceInfo').innerHTML = `${r.paths.length - nc} lines, ${r.nodes} points, drawn line ≈ ${f1(r.lw)} px wide. ${r.darkBg ? 'Auto: light shapes on a dark background (if that is wrong, tap <b>Dark lines on light paper</b>).' : r.mode === 'light' ? 'Light lines on dark.' : r.mode === 'normal' ? 'Dark lines on light paper.' : 'Auto: dark lines on light paper.'} ${nc ? 'Red cut line found around the design.' : '<span class="warn">No outside edge found.</span>'}${r.solids ? ` ${r.solids} solid dark shape${r.solids > 1 ? 's' : ''} (windows, hinges…) traced round the edge.` : ''}${r.gaps ? ` Closed ${r.gaps} small gap${r.gaps > 1 ? 's' : ''}.` : ''}${r.parts > 1 ? ` <span class="warn">${r.parts - 1} part(s) sit apart from the main design and are outside the cut line.</span>` : ''}`;
   // photos: no automatic cut line (on a busy photo it would cut many small holes) - add a shape or Make cut by choice
-  photoBgUI(); changed(); if (!S.noAutoCut && S.trace.kind !== 'photo' && !hasOuterCut() && etch().length) makeCut(true); smartUI();
+  photoBgUI(); changed(); if (!S.noAutoCut && S.trace.kind !== 'photo' && !hasOuterCut() && etch().length) makeCut(true); smartUI(); if (window.TU) TU.sync();
   if (window.AA && S.det && S.det.length && canPicAA()) await AA.reapply(JSON.parse(JSON.stringify(S.det))); }
 function canPicAA() { return !!(srcImg && S.src && S.src.kind === 'image'); }
 function traceSoon() { clearTimeout(traceT); traceT = setTimeout(() => retrace(true), 160); }
@@ -237,7 +250,7 @@ async function openFile(file, kind = 'line') { if (!file) return;
 function loadImage(file) { return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('That picture could not be opened. Try a JPG or PNG.')); im.src = u; }); }
 function setSource(url) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => { srcEl = im; const c = document.createElement('canvas'); c.width = S.src.w; c.height = S.src.h; const g = c.getContext('2d'); g.drawImage(im, 0, 0, S.src.w, S.src.h);
   const d = g.getImageData(0, 0, S.src.w, S.src.h); srcImg = { data: d.data, w: S.src.w, h: S.src.h }; res(); }; im.onerror = rej; im.src = url; }); }
-function startProject(name) { const keep = { widthMm: S.widthMm, lineMm: S.lineMm, cutOff: S.cutOff, cutTight: S.cutTight, gapMm: S.gapMm, shortMm: S.shortMm, showPhoto: S.showPhoto, trace: Object.assign({}, S.trace), sheet: Object.assign(SHEET0(), S.sheet || {}) };
+function startProject(name) { if (window.TU) TU.clearPrev(); const keep = { widthMm: S.widthMm, lineMm: S.lineMm, cutOff: S.cutOff, cutTight: S.cutTight, gapMm: S.gapMm, shortMm: S.shortMm, showPhoto: S.showPhoto, trace: Object.assign({}, S.trace), sheet: Object.assign(SHEET0(), S.sheet || {}) }; delete keep.trace.thr; delete keep.trace.sm; // v5.20: a new project starts on Auto
   S = Object.assign(DEFAULTS(), keep, { name, pid: window.PJ ? PJ.newId() : null }); undoSt = []; redoSt = []; clearSel(); pen = null; syncInputs(); uniqueSoon(); }
 // v5.1 two projects never share a name in My projects (opening the same picture twice gives "dog 2", "dog 3" ...)
 function uniqueSoon() { if (!window.PJ || !PJ.uniqueName) return; const pid = S.pid, n0 = S.name; PJ.uniqueName(n0, pid).then(n => { if (S.pid === pid && S.name === n0 && n !== n0) { S.name = n; syncInputs(); saveSoon(); } }).catch(() => {}); }
@@ -271,7 +284,7 @@ async function overlayFile(file, kind = 'line') { if (!file) return; if (!S.path
 ['overlayLine'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; overlayFile(f, 'line'); }); });
 ['overlayPhoto'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; overlayFile(f, 'photo'); }); });
 // ---------- inputs ----------
-function syncInputs() { $('nameBtn').textContent = (S.name || 'Untitled') + ' ✎'; $('detail').value = S.trace.detail; $('detailOut').textContent = S.trace.detail; $('corners').value = S.trace.corners; $('cornersOut').textContent = S.trace.corners;
+function syncInputs() { if (window.TU) setTimeout(() => TU.sync(), 0);  $('nameBtn').textContent = (S.name || 'Untitled') + ' ✎'; $('detail').value = S.trace.detail; $('detailOut').textContent = S.trace.detail; $('corners').value = S.trace.corners; $('cornersOut').textContent = S.trace.corners;
   traceModeUI(); traceKindUI(); traceEngineUI(); photoBgUI(); $('faint').value = S.trace.faint == null ? 4 : S.trace.faint; $('faintOut').textContent = $('faint').value; sheetUI(); $('straighten').checked = S.trace.straighten !== false; $('showPhoto').checked = S.showPhoto; $('widthMm').value = S.widthMm; $('lineMm').value = S.lineMm;
   $('cutOn').checked = S.cutOn; $('cutOff').value = S.cutOff; $('cutTight').value = S.cutTight || 8; $('cutTightOut').textContent = S.cutTight || 8; $('gapMm').value = S.gapMm; $('shortMm').value = S.shortMm; $('sec-trace').hidden = !(S.src && S.src.kind === 'image'); lzUI(); cutInfo(); }
 // v5.12 how the picture is read: Auto (exact outline for clean black-and-white, centre line for hair-thin pen lines), Outline, Centre line, or the older tracer

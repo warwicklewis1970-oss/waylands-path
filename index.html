@@ -126,6 +126,10 @@
       <div data-opts="adetail" class="topts t4p" id="adBox" hidden>
         <div class="t4h" id="adHint"></div>
         <label class="rg"><span>Detail</span><small>Less</small><input type="range" id="adLvl" min="1" max="5" step="1" value="3"><small>More</small><output id="adLvlOut">Normal</output></label>
+        <label class="rg" id="adThrRow"><span>Threshold</span><small>Darkest</small><input type="range" id="adThr" min="10" max="245" step="1" value="128"><small>Fainter</small><output id="adThrOut">128 auto</output></label>
+        <label class="rg" id="adSmRow"><span>Smoothing</span><small>Sharp</small><input type="range" id="adSm" min="0" max="5" step="1" value="0"><small>Round</small><output id="adSmOut">0 auto</output></label>
+        <div class="row"><button id="adTnAuto" class="grow" type="button">↺ Auto for this box</button></div>
+        <div class="hint" id="adTnHint">Threshold: slide right to pick up fainter lines, left for only the darkest. Smoothing: more = rounder, fewer points. These only change this box.</div>
         <div class="lbl">Traced as</div>
         <div class="seg wide4" id="adSk"><button data-adsk="auto">Auto<br>detect</button><button data-adsk="line">Line<br>art</button><button data-adsk="colour">Colour<br>layers</button><button data-adsk="photo">Photo</button></div>
         <div class="cnacts"><button id="adUse" class="accent">✓ Use</button><button id="adAgain">⬚ Draw again</button><button id="adCancel">✗ Cancel</button></div>
@@ -363,6 +367,13 @@
       <label class="rg"><span>Detail</span><input type="range" id="detail" min="1" max="10" step="1" value="5"><output id="detailOut">5</output></label>
       <label class="rg"><span>Corners</span><input type="range" id="corners" min="1" max="10" step="1" value="5"><output id="cornersOut">5</output></label>
       <div class="hint">Detail: higher keeps tiny bits and traces tighter, lower clears specks. Corners: higher finds more sharp corners.</div>
+      <div id="tnBox" class="tnbox">
+        <label class="rg" id="tnThrRow"><span>Threshold</span><small>Darkest</small><input type="range" id="tnThr" min="10" max="245" step="1" value="128"><small>Fainter</small><output id="tnThrOut">128 auto</output></label>
+        <label class="rg" id="tnSmRow"><span>Smoothing</span><small>Sharp</small><input type="range" id="tnSm" min="0" max="5" step="1" value="0"><small>Round</small><output id="tnSmOut">0 auto</output></label>
+        <div class="row"><button id="tnAuto" class="grow" type="button">↺ Auto (in use)</button></div>
+        <div class="hint" id="tnHint"><b>Threshold</b>: slide right to pick up fainter lines, left for only the darkest. <b>Smoothing</b>: more = rounder, fewer points.</div>
+        <div class="hint" id="tnNote"></div>
+      </div>
       </div>
       <div class="hint" id="traceInfo"></div>
       <details class="adv"><summary>Advanced</summary>
@@ -458,6 +469,7 @@
 <script src="js/wayland-design.js"></script>
 <script src="js/bez.js"></script>
 <script src="js/trace.js"></script>
+<script src="js/tune.js"></script>
 <script src="js/smart.js"></script>
 <script src="js/svgin.js"></script>
 <script src="js/laser.js"></script>
@@ -469,6 +481,7 @@
 <script src="js/clone.js"></script>
 <script src="js/tarea.js"></script>
 <script src="js/area.js"></script>
+<script src="js/tuneui.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/calm.js"></script>
 <script src="js/zoomkit.js"></script>

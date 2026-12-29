@@ -17,9 +17,9 @@ window.AA = (() => {
   // ---------- opening ----------
   function open(kind) { if (kind === 'adetail' && !canPic()) { toast('Detail area needs the original picture. Open the picture again to use it.', 3500); return; }
     if (!S.paths.length) { toast('Open a picture first'); return; } if (window.closeMenu) closeMenu(); A.kind = kind; setTool(kind); }
-  function onTool(t) { if (!isTool(t)) { if (A.box || A.drag) { A.box = null; A.drag = null; A.prev = null; A.red = null; A.seq++; A.busy = false; } A.kind = null; }
+  function onTool(t) { if (!isTool(t)) { if (A.box || A.drag) { clearTimeout(A.t); stopDetTune(); A.thr = null; A.sm = null; A.tnAuto = false; A.box = null; A.drag = null; A.prev = null; A.red = null; A.seq++; A.busy = false; } A.kind = null; }
     else { A.kind = t; if (t === 'adetail') { A.base = S.paths; A.baseDet = cloneDet(); } } panel(); }
-  function reset() { A.box = null; A.drag = null; A.prev = null; A.red = null; A.seq++; A.busy = false; panel(); draw(); }
+  function reset() { clearTimeout(A.t); stopDetTune(); A.thr = null; A.sm = null; A.tnAuto = false; A.qprev = false; A.box = null; A.drag = null; A.prev = null; A.red = null; A.seq++; A.busy = false; panel(); draw(); }
 
   // ---------- finger: drag a box; then drag the squares to resize or inside to move ----------
   function down(e, p, u, base) { if (A.box) { const st = CN.areaHit(boxPoly(A.box), u, e); if (st) return Object.assign(base, { aa: 'edit', st, restore: () => draw() }); return Object.assign(base, { aa: 'pan', tx: view.tx, ty: view.ty }); }
@@ -57,11 +57,16 @@ window.AA = (() => {
     for (let y = 0; y < h; y++) d2.set(d.subarray(y * w * 4, (y + 1) * w * 4), ((y + m) * W2 + m) * 4);
     return { img: { data: d2, w: W2, h: H2 }, x0: x0 - m, y0: y0 - m }; }
   const UP = { 1: 3, 2: 4, 3: 5, 4: 6, 5: 8 }, DET = { 1: 5, 2: 7, 3: 8, 4: 9, 5: 10 };
-  async function traceBox(b, lvl, sk) { const c = crop(b, 10), o = Object.assign({}, S.trace, { engine: 'smart', areaUp: UP[lvl] || 4, detail: DET[lvl] || 8 });
+  async function traceBox(b, lvl, sk, tn, quick, lane) { const c = crop(b, 10); let im = c.img, kk = 1;
+    if (quick && window.TN) { const q = TN.shrink(c.img, 420); im = q.img; kk = c.img.w / q.img.w; } // v5.20 quick preview while a slider is dragged
+    const o = Object.assign({}, S.trace, { engine: 'smart', areaUp: quick ? 2 : UP[lvl] || 4, detail: DET[lvl] || 8 });
+    // v5.20 Threshold / Smoothing for this box: its own values if set, otherwise the Trace panel's
+    if (tn) { if (tn.tnAuto) { delete o.thr; delete o.sm; } else { if (tn.thr != null) o.thr = tn.thr; if (tn.sm != null) o.sm = tn.sm; } }
     if (sk && sk !== 'auto') o.smartKind = sk; else delete o.smartKind;
     if (sk === 'photo') o.poster = 1;
-    const r = await runTrace(c.img, o); if (!r || r.error) throw new Error(r && r.error || 'tracing failed');
-    const paths = r.paths.filter(p => !p.cut).map(p => shift(BZ.clone(p), c.x0, c.y0));
+    if (quick && kk !== 1) o.tuneScale = kk;
+    const r = lane ? await runTuneTrace(im, o, lane) : await runTrace(im, o); if (!r || r.error) throw new Error(r && r.error || 'tracing failed');
+    const paths = r.paths.filter(p => !p.cut).map(p => { const q = BZ.clone(p); if (kk !== 1) for (const n of q.n) { n.x *= kk; n.y *= kk; if (n.i) { n.i[0] *= kk; n.i[1] *= kk; } if (n.o) { n.o[0] *= kk; n.o[1] *= kk; } } return shift(q, c.x0, c.y0); });
     return { paths, r, up: r.smart && r.smart.up || 1 }; }
   // replace the lines inside box b of `paths` with newP (already traced, in design units). Returns { paths, info }
   function splice(paths, b, newP, lw) { const poly = boxPoly(b), lp = BZ.fromPoints(poly, true), pb = CN.pbox(poly);
@@ -98,18 +103,25 @@ window.AA = (() => {
     return { paths: out, info: { old: olds.length, oldIn: oldIn.length, added: fresh.length, joined, edgeEnds: oldEnds.length, unmatched: oldEnds.filter(o => !o.used).length } }; }
   function moveEnd(n, q) { const dx = q[0] - n.x, dy = q[1] - n.y; n.x = q[0]; n.y = q[1]; if (n.i) { n.i[0] += dx; n.i[1] += dy; } if (n.o) { n.o[0] += dx; n.o[1] += dy; } }
 
-  async function run() { if (!A.box || !canPic()) return; const seq = ++A.seq; A.busy = true; A.prev = null; panel(); draw(); const t0 = Date.now();
-    try { const t = await traceBox(A.box, A.lvl, A.sk); if (seq !== A.seq) return; A.busy = false; A.tr = t;
-      const poly = boxPoly(A.box), lp = BZ.fromPoints(poly, true);
-      A.prev = insideOf(t.paths, A.box, false); A.red = insideOf(S.paths.filter(p => !skipOld(p)), A.box, false);
-      A.info = `${A.prev.length} new lines, ${BZ.countNodes(A.prev)} points, enlarged ${t.up}× (${((Date.now() - t0) / 1000).toFixed(1)} s)`;
-    } catch (e) { if (seq !== A.seq) return; A.busy = false; A.prev = null; A.info = 'failed: ' + e.message; }
+  async function run() { if (!A.box || !canPic()) return; const seq = ++A.seq; A.busy = true; const q = !!A.quick; A.quick = false; if (!q) A.prev = null; panel(); draw(); const t0 = Date.now();
+    try { cancelTune('detTrace'); const lane = (q || TN.active(S.trace) || A.thr != null || A.sm != null || A.tnAuto) ? 'detTrace' : null; A.detQuick = q;
+      const t = await traceBox(A.box, A.lvl, A.sk, tnOf(), q, lane);
+      const stale = seq !== A.seq;
+      if (stale && !(q && A.kind === 'adetail' && A.box && A.dragTune)) return;
+      if (q) A.detQuick = false;
+      if (!stale || q) { A.prev = insideOf(t.paths, A.box, false); A.red = insideOf(S.paths.filter(p => !skipOld(p)), A.box, false); }
+      if (stale) { A.qprev = true; panel(); draw(); if (A.qAgain) { A.qAgain = false; run(); } return; }
+      A.busy = false; if (q) { A.qprev = true; } else { A.qprev = false; A.tr = t; }
+      A.info = q ? `quick preview: ${A.prev.length} new lines - the full detail trace follows when you let go` : `${A.prev.length} new lines, ${BZ.countNodes(A.prev)} points, enlarged ${t.up}× (${((Date.now() - t0) / 1000).toFixed(1)} s)`;
+    } catch (e) { if (seq !== A.seq) return; A.detQuick = false; A.busy = false; A.prev = null; A.info = 'failed: ' + e.message; }
     panel(); draw(); }
-  function soon() { clearTimeout(A.t); if (A.box && A.kind === 'adetail') { A.busy = true; A.seq++; panel(); } A.t = setTimeout(run, 250); }
-  function use() { if (A.busy) { toast('Wait for the preview to finish'); return; } if (!A.box || !A.prev) { toast('Drag a box over the part to improve first'); return; }
+  function stopDetTune() { A.qt = null; A.dragTune = false; A.detQuick = false; A.qAgain = false; cancelTune('detTrace'); }
+  function soon() { clearTimeout(A.t); stopDetTune(); A.quick = false; if (A.box && A.kind === 'adetail') { A.busy = true; A.seq++; panel(); } A.t = setTimeout(run, 250); }
+  function use() { if (A.busy || A.qprev) { toast('Wait for the preview to finish'); return; } if (!A.box || !A.prev) { toast('Drag a box over the part to improve first'); return; }
     if (!A.prev.length && !confirm('No lines were found in that box. Use it anyway and remove the lines inside the box?')) return;
     pushUndo(); const r = splice(S.paths, A.box, A.tr.paths, lw || 2); S.paths = r.paths;
-    if (!S.det) S.det = []; S.det.push({ x0: A.box.x0, y0: A.box.y0, x1: A.box.x1, y1: A.box.y1, lvl: A.lvl, sk: A.sk });
+    if (!S.det) S.det = []; const rec = { x0: A.box.x0, y0: A.box.y0, x1: A.box.x1, y1: A.box.y1, lvl: A.lvl, sk: A.sk };
+    if (A.tnAuto) rec.tnAuto = 1; else { if (A.thr != null) rec.thr = A.thr; if (A.sm != null) rec.sm = A.sm; } S.det.push(rec);
     const n = S.det.length; reset(); changed();
     toast(`Detail area ${n} used: ${r.info.added} new lines in place of the old ones inside the box. Undo takes it back.`, 4500); }
   function cancel() { reset(); setTool('move'); }
@@ -118,7 +130,7 @@ window.AA = (() => {
   async function retraceKeep(record = true) { const had = S.det && S.det.length ? cloneDet() : null; await retrace(record);
     if (had && canPic() && S.paths.length) { await reapply(had); } };
   async function reapply(list) { $('busy').textContent = 'Putting your detail areas back…'; $('busy').hidden = false; let ok = 0;
-    try { for (const d of list) { const b = { x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1 }; const t = await traceBox(b, d.lvl || 3, d.sk || 'auto'); S.paths = splice(S.paths, b, t.paths, lw || 2).paths; ok++; } } catch (e) { /* keep what we have */ }
+    try { for (const d of list) { const b = { x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1 }; const t = await traceBox(b, d.lvl || 3, d.sk || 'auto', d); S.paths = splice(S.paths, b, t.paths, lw || 2).paths; ok++; } } catch (e) { /* keep what we have */ }
     S.det = list; $('busy').hidden = true; changed(); toast(`Traced again - your ${ok} detail area${ok === 1 ? ' was' : 's were'} put back.`, 4000); }
   function clearDet() { if (!S.det || !S.det.length) return; if (!confirm('Remove the detail areas and trace the whole picture again?')) return; delete S.det; retrace(true); }
 
@@ -178,6 +190,24 @@ window.AA = (() => {
     ctx.restore();
     if (A.box && !A.drag) CN.areaPaint(boxPoly(A.box), px, A.kind === 'adetail' ? '#e8590c' : '#1c7ed6', A.kind === 'adetail' ? (A.busy ? 'tracing…' : A.prev ? 'preview' : '') : '');
     else { ctx.save(); ctx.strokeStyle = A.kind === 'adetail' ? '#e8590c' : '#1c7ed6'; ctx.lineWidth = 2 * px; ctx.setLineDash([8 * px, 5 * px]); ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.restore(); } }
+  // v5.20 Threshold / Smoothing of the current box
+  const tnOf = () => ({ thr: A.thr, sm: A.sm, tnAuto: A.tnAuto });
+  function boxKind() { if (A.sk && A.sk !== 'auto') return A.sk; const k = S.trace.smartKind || 'auto'; if (k !== 'auto') return k; return lastTr && lastTr.engine === 'smart' && lastTr.smart ? lastTr.smart.kind : 'line'; }
+  let autoCache = null;
+  function boxAutoThr() { if (!canPic()) return 128; const key = [A.box ? [A.box.x0, A.box.y0, A.box.x1, A.box.y1].join(',') : '', S.trace.mode, S.trace.invert].join('|');
+    if (autoCache && autoCache.src === srcImg && autoCache.key === key) return autoCache.v;
+    try { const c = A.box ? crop(A.box, 10).img : srcImg; const v = TN.autoInfo(c, S.trace).thr; autoCache = { src: srcImg, key, v }; return v; } catch (e) { return 128; } }
+  function tunePanel() { if (!$('adThr')) return; const line = boxKind() === 'line';
+    $('adThrRow').hidden = !line; $('adSmRow').hidden = boxKind() === 'photo'; $('adTnHint').hidden = false;
+    const gThr = S.trace.thr, gSm = S.trace.sm;
+    const at = boxAutoThr();
+    const thr = A.tnAuto ? at : A.thr != null ? A.thr : gThr != null ? gThr : at;
+    const sm = A.tnAuto ? 0 : A.sm != null ? A.sm : gSm != null ? gSm : 0;
+    $('adThr').value = thr; $('adThrOut').textContent = (A.thr != null && !A.tnAuto) ? String(thr) : (gThr != null && !A.tnAuto) ? `${thr} (Trace)` : `${at} auto`;
+    $('adSm').value = sm; $('adSmOut').textContent = (A.sm != null && !A.tnAuto) ? String(sm) : (gSm != null && !A.tnAuto && gSm > 0) ? `${sm} (Trace)` : '0 auto';
+    const own = A.tnAuto || A.thr != null || A.sm != null; $('adTnAuto').disabled = !own && gThr == null && gSm == null;
+    $('adUse').disabled = !A.box || A.busy || !A.prev || !!A.qprev; }
+  function quickSoon() { if (A.box && A.kind === 'adetail') { if (!A.detQuick) cancelTune('detTrace'); A.seq++; A.dragTune = true; A.busy = true; A.quick = true; panel(); if (A.qt) return; A.qt = A.t = setTimeout(() => { A.qt = null; if (A.detQuick) { A.qAgain = true; return; } if (A.dragTune) run(); }, 140); } }
   function panel() { if (!$('adBox')) return; const det = A.kind === 'adetail';
     if (det) { $('adLvl').value = A.lvl; $('adLvlOut').textContent = ['', 'Less', 'Less+', 'Normal', 'More', 'Most'][A.lvl];
       document.querySelectorAll('[data-adsk]').forEach(x => x.classList.toggle('on', x.dataset.adsk === A.sk));
@@ -186,6 +216,7 @@ window.AA = (() => {
         : A.busy ? '<b>Tracing this area in more detail…</b>' : `<b>Preview:</b> <span style="color:#2b8a3e"><b>green</b> = new lines</span>, <span style="color:#e03131"><b>red dashed</b> = old lines</span>. ${A.info}. Move <b>Detail</b> for more or less detail. Then tap <b>✓ Use</b>.`;
       const n = S.det ? S.det.length : 0; $('adList').hidden = !n; $('adList').innerHTML = n ? `${n} detail area${n > 1 ? 's' : ''} used in this design. They are kept when the picture is traced again. <button id="adClear" type="button">Remove them</button>` : '';
       const c = $('adClear'); if (c) c.onclick = clearDet; }
+      if (det) tunePanel();
     if ($('asWhole')) $('asWhole').checked = A.whole;
     if (A.kind === 'asave') { const has = !!A.box; document.querySelectorAll('#asBox .aaacts button').forEach(x => { if (x.id !== 'asDone') x.disabled = !has; });
       let txt = '<b>⬚ Area save / export:</b> drag a box over the part you want. Then choose what to do with it.';
@@ -199,7 +230,13 @@ window.AA = (() => {
     on('asZip', exportZip); on('asSvg', exportSvg); on('asDesign', saveDesign); on('asProj', saveProject); on('asForge', () => sendTo('forge')); on('asPost', () => sendTo('post')); on('asLayer', copyLayer);
     on('asAgain', reset); on('asDone', () => setTool('move'));
     $('asWhole').addEventListener('change', e => { A.whole = e.target.checked; panel(); draw(); });
+    if ($('adThr')) { const th = $('adThr'), sm = $('adSm');
+      th.addEventListener('input', e => { A.thr = Math.round(+e.target.value); A.tnAuto = false; tunePanel(); quickSoon(); });
+      th.addEventListener('change', e => { A.thr = Math.round(+e.target.value); A.tnAuto = false; soon(); });
+      sm.addEventListener('input', e => { A.sm = Math.round(+e.target.value); A.tnAuto = false; tunePanel(); quickSoon(); });
+      sm.addEventListener('change', e => { A.sm = Math.round(+e.target.value); A.tnAuto = false; soon(); });
+      $('adTnAuto').onclick = () => { A.thr = null; A.sm = null; A.tnAuto = true; panel(); if (A.box) soon(); }; }
     panel(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
-  return { A, open, onTool, down, move, up, paint, panel, use, splice, pick, reapply };
+  return { A, open, onTool, down, move, up, paint, panel, use, splice, pick, reapply, retraceKeep, crop };
 })();

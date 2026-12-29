@@ -160,8 +160,9 @@ const SM = (() => {
       for (let j = 0; j < C.length; j++) if (S[j][3]) C[j] = [S[j][0] / S[j][3], S[j][1] / S[j][3], S[j][2] / S[j][3]]; }
     return { C, as }; }
   // ---------------- main ----------------
-  function smart(img, opts) { const t0 = Date.now(), info = { }; const det = detect(img); const want = opts.kind === 'photo' ? 'photo' : opts.smartKind && opts.smartKind !== 'auto' ? opts.smartKind : det.kind;
-    info.detected = det.kind; info.kind = want; const big = Math.max(img.w, img.h);
+  function smart(img, opts) { if (typeof TN !== 'undefined' && TN.active(opts)) { const det0 = detect(img); const want0 = opts.kind === 'photo' ? 'photo' : opts.smartKind && opts.smartKind !== 'auto' ? opts.smartKind : det0.kind; const q = want0 === 'photo' ? { img, opts } : TN.prep(img, opts, want0 === 'line'); img = q.img; opts = Object.assign({}, q.opts, { smartKind: want0 }); opts.tunedDetected = det0.kind; } // v5.20 Threshold / Smoothing
+    const t0 = Date.now(), info = { }; const det = detect(img); const want = opts.kind === 'photo' ? 'photo' : opts.smartKind && opts.smartKind !== 'auto' ? opts.smartKind : det.kind;
+    info.detected = opts.tunedDetected || det.kind; info.kind = want; const big = Math.max(img.w, img.h);
     let src = img, u = 1;
     if (big < 1000 && want !== 'photo') { u = big < 300 ? 4 : big < 520 ? 3 : 2; while (u > 1 && img.w * img.h * u * u > 6e6) u--; }
     if (opts.areaUp && want !== 'photo') { u = opts.areaUp; while (u > 1 && img.w * img.h * u * u > 9e6) u--; } // v5.19 detail area: enlarge the crop more
@@ -171,7 +172,7 @@ const SM = (() => {
     else if (want === 'photo') { r = T.photo(src, opts.photo || {}); r.engine = 'smart'; r.photoTrace = true; }
     else { r = T.sharpArt(src, opts); r.engine = 'smart';
       const tolUp = u * clamp(0.36 * Math.sqrt(Math.max(1, Math.max(img.w, img.h) / 1000)), 0.32, 0.6); // source px, times the enlargement
-      const f = refitAll(r.paths, { tol: opts.areaUp ? tolUp * 0.6 : tolUp, arm: 2.2 * u, corner: 50, u }); info.nodesBefore = f.before; r.paths = f.paths; info.tol = tolUp; }
+      const f = refitAll(r.paths, { tol: (opts.areaUp ? tolUp * 0.6 : tolUp) * (opts.smoothK || 1), arm: 2.2 * u, corner: 50, u }); info.nodesBefore = f.before; r.paths = f.paths; info.tol = tolUp; }
     if (u > 1) { scalePaths(r.paths, 1 / u); if (r.lw) r.lw /= u; if (r.lwThin) r.lwThin /= u; }
     r.w = img.w; r.h = img.h; r.nodes = BZ.countNodes(r.paths); r.smart = info; r.ms = Date.now() - t0; return r; }
   // ---------------- colour illustration: shared-edge planar map ----------------
