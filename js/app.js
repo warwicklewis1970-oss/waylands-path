@@ -1,6 +1,6 @@
 // Waylands Path v4 - app: open a line drawing or SVG, trace, edit Bezier paths (simple Inkscape-style node tool), laser export, save.
 'use strict';
-const APP_VERSION = 'v5.18';
+const APP_VERSION = 'v5.19';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -28,10 +28,10 @@ const toast = (msg, ms) => { if (ms == null) ms = 1800; ms = Math.min(ms, String
 toast.show = (msg, ms) => { const t = $('toast'); t.textContent = msg; t.hidden = false; document.body.classList.add('toasting'); clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; document.body.classList.remove('toasting'); }, ms); };
 toast.hide = () => { const t = $('toast'); clearTimeout(toast.h); if (t) t.hidden = true; document.body.classList.remove('toasting'); };
 toast.flush = () => { if (toast.q) { const q = toast.q; toast.q = null; toast.show(q[0], q[1]); } };
-const snap = () => { if (window.HIST) HIST.touch(); const p = BZ.clone(S.paths); p._nac = S.noAutoCut || 0; return p; };
+const snap = () => { if (window.HIST) HIST.touch(); const p = BZ.clone(S.paths); p._nac = S.noAutoCut || 0; if (S.det) p._det = JSON.parse(JSON.stringify(S.det)); return p; };
 function pushUndo() { undoSt.push(snap()); if (undoSt.length > 50) undoSt.shift(); redoSt = []; updUndo(); }
-function undo() { if (!undoSt.length) return; const cur = snap(), prev = undoSt.pop(); if (prev._w != null) { cur._w = S.widthMm; S.widthMm = prev._w; syncInputs(); } if (prev._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = prev._nac; } if (window.HIST && prev._hp) { HIST.unpop(prev._hp); cur._hr = prev._hp; delete prev._hp; } redoSt.push(cur); S.paths = prev; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); if (window.AR) AR.clear(); }
-function redo() { if (!redoSt.length) return; const cur = snap(), nxt = redoSt.pop(); if (nxt._w != null) { cur._w = S.widthMm; S.widthMm = nxt._w; syncInputs(); } if (nxt._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = nxt._nac; } if (window.HIST && nxt._hr) { HIST.repop(nxt._hr); cur._hp = nxt._hr; delete nxt._hr; } undoSt.push(cur); S.paths = nxt; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); if (window.AR) AR.clear(); }
+function undo() { if (!undoSt.length) return; const cur = snap(), prev = undoSt.pop(); if (prev._w != null) { cur._w = S.widthMm; S.widthMm = prev._w; syncInputs(); } if (prev._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = prev._nac; } if (window.HIST && prev._hp) { HIST.unpop(prev._hp); cur._hr = prev._hp; delete prev._hp; } redoSt.push(cur); S.paths = prev; if (prev._det) S.det = JSON.parse(JSON.stringify(prev._det)); else delete S.det; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); if (window.AR) AR.clear(); }
+function redo() { if (!redoSt.length) return; const cur = snap(), nxt = redoSt.pop(); if (nxt._w != null) { cur._w = S.widthMm; S.widthMm = nxt._w; syncInputs(); } if (nxt._nac != null) { cur._nac = S.noAutoCut || 0; S.noAutoCut = nxt._nac; } if (window.HIST && nxt._hr) { HIST.repop(nxt._hr); cur._hp = nxt._hr; delete nxt._hr; } undoSt.push(cur); S.paths = nxt; if (nxt._det) S.det = JSON.parse(JSON.stringify(nxt._det)); else delete S.det; pen = null; clearSel(); if (window.HIST) HIST.q = 1; try { changed(); } finally { if (window.HIST) HIST.q = 0; } if (window.T4) T4.reset(); if (window.CN) CN.afterUndo(); if (window.TX) TX.afterUndo(); if (window.AR) AR.clear(); }
 function updUndo() { $('undoBtn').disabled = !undoSt.length; $('redoBtn').disabled = !redoSt.length; { const qu = $('qUndo'), qr = $('qRedo'); if (qu) qu.disabled = !undoSt.length; if (qr) qr.disabled = !redoSt.length; } }
 const etch = () => S.paths.filter(p => !p.cut), cuts = () => S.paths.filter(p => p.cut);
 const bbAll = () => BZ.bbox(S.paths);
@@ -118,6 +118,7 @@ function paint() { paintN++; const d = window.devicePixelRatio || 1, W = cv.widt
   if (window.TX) TX.paint(px);
   if (window.LY) LY.paintFaded(px);
   if (window.AR) AR.paint(px);
+  if (window.AA) AA.paint(px);
   if (overlay && overlay.box) { const [a, b] = overlay.box; ctx.fillStyle = 'rgba(25,113,194,0.08)'; ctx.strokeStyle = '#1971c2'; ctx.lineWidth = px; ctx.setLineDash([5 * px, 4 * px]); ctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); ctx.setLineDash([]); }
   if (overlay && overlay.pt) { ctx.fillStyle = '#e8590c'; ctx.beginPath(); ctx.arc(overlay.pt[0], overlay.pt[1], 5 * px, 0, 7); ctx.fill(); } }
 const isSel = (pi, j) => sel.has(pi + ':' + j);
@@ -204,7 +205,9 @@ async function retrace(record = true) { if (!srcImg) return; const seq = ++trace
   else
   $('traceInfo').innerHTML = `${r.paths.length - nc} lines, ${r.nodes} points, drawn line ≈ ${f1(r.lw)} px wide. ${r.darkBg ? 'Auto: light shapes on a dark background (if that is wrong, tap <b>Dark lines on light paper</b>).' : r.mode === 'light' ? 'Light lines on dark.' : r.mode === 'normal' ? 'Dark lines on light paper.' : 'Auto: dark lines on light paper.'} ${nc ? 'Red cut line found around the design.' : '<span class="warn">No outside edge found.</span>'}${r.solids ? ` ${r.solids} solid dark shape${r.solids > 1 ? 's' : ''} (windows, hinges…) traced round the edge.` : ''}${r.gaps ? ` Closed ${r.gaps} small gap${r.gaps > 1 ? 's' : ''}.` : ''}${r.parts > 1 ? ` <span class="warn">${r.parts - 1} part(s) sit apart from the main design and are outside the cut line.</span>` : ''}`;
   // photos: no automatic cut line (on a busy photo it would cut many small holes) - add a shape or Make cut by choice
-  photoBgUI(); changed(); if (!S.noAutoCut && S.trace.kind !== 'photo' && !hasOuterCut() && etch().length) makeCut(true); smartUI(); }
+  photoBgUI(); changed(); if (!S.noAutoCut && S.trace.kind !== 'photo' && !hasOuterCut() && etch().length) makeCut(true); smartUI();
+  if (window.AA && S.det && S.det.length && canPicAA()) await AA.reapply(JSON.parse(JSON.stringify(S.det))); }
+function canPicAA() { return !!(srcImg && S.src && S.src.kind === 'image'); }
 function traceSoon() { clearTimeout(traceT); traceT = setTimeout(() => retrace(true), 160); }
 // ---------- opening files ----------
 async function openFile(file, kind = 'line') { if (!file) return;
@@ -512,7 +515,7 @@ function setEditKind(k, opts) {
   draw();
   if (!silent && !same) toast(k === 'cut' ? 'Editing CUT lines (red). Etch lines are faded and locked.' : 'Editing ETCH lines. Cut lines are faded and locked.');
 }
-function setTool(t) { if (window.CALM && CALM.blocked(t)) t = 'move'; if (tool === 'pen' && t !== 'pen') penDone(); const prev = tool; tool = t; if (window.T4) T4.onTool(t, prev); if (window.CN) CN.onTool(t); if (window.TA) TA.onTool(t, prev); if (window.TX) TX.onTool(t, prev); if (window.AR) AR.onTool(t, prev); if (window.HH && t !== 'shapes' && HH.on) HH.setOn(false); if (window.TB && t !== 'shapes' && TB.on) TB.setOn(false); document.querySelectorAll('#tools .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+function setTool(t) { if (window.CALM && CALM.blocked(t)) t = 'move'; if (tool === 'pen' && t !== 'pen') penDone(); const prev = tool; tool = t; if (window.T4) T4.onTool(t, prev); if (window.CN) CN.onTool(t); if (window.TA) TA.onTool(t, prev); if (window.TX) TX.onTool(t, prev); if (window.AR) AR.onTool(t, prev); if (window.AA) AA.onTool(t, prev); if (window.HH && t !== 'shapes' && HH.on) HH.setOn(false); if (window.TB && t !== 'shapes' && TB.on) TB.setOn(false); document.querySelectorAll('#tools .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   document.querySelectorAll('#toolOpts .topts').forEach(o => { o.hidden = !o.dataset.opts.split(' ').includes(t); }); if (t !== 'nodes') { sel.clear(); act.clear(); lastTap = null; } skip.first = -1; updSel(); updSkip(); if (window.CALM) CALM.onTool(t, prev); if (window.RS) RS.onTool(t, prev); cv.style.cursor = t === 'move' ? 'grab' : 'crosshair'; if (window.T2) T2.onTool(t); if (t === 'cutout' && prev !== 'cutout' && editKind !== 'cut') { setEditKind('cut', { silent: true }); toast('CUT MODE: the red cut lines are lit up. Tap Cut out again, or ETCH, to go back.', 3500); } else if (t === 'shapes' && window.T2 && T2.SH) { T2.SH.asCut = editKind === 'cut'; const sc = $('shCut'); if (sc) sc.checked = editKind === 'cut'; } syncEditLayerUI(); draw(); }
 document.querySelectorAll('#editKind button').forEach(b => b.onclick = () => setEditKind(b.dataset.edit));
 document.querySelectorAll('#tools .tool').forEach(b => b.onclick = () => { if (b.dataset.tool === 'cutout' && tool === 'cutout') { setTool('move'); setEditKind('etch', { silent: true, keepTool: true }); toast('Back to ETCH mode'); return; } setTool(b.dataset.tool === tool ? 'move' : b.dataset.tool); });
@@ -556,6 +559,7 @@ function startGesture(e, p, u) { const base = { p0: p, u0: u, moved: false, snap
   if (window.AR && tool === 'arr') return AR.down(e, p, u, base); // v5.17 Arrange
   if (window.CN && tool === 'clone') return CN.down(e, p, u, base); // v5.0 clone
   if (window.TA && tool === 'tarea') return TA.down(e, p, u, base); // v5.3 trace an area
+  if (window.AA && (tool === 'adetail' || tool === 'asave')) return AA.down(e, p, u, base); // v5.19 detail area / area export
   if (window.TB && tool === 'shapes' && TB.on) return TB.down(e, p, u, base); // v4.8 tabs
   if (window.HH && tool === 'shapes' && HH.on) return HH.down(e, p, u, base); // v4.7 hanging hole
   if (window.HH && tool === 'cutout' && HH.hitHole(u, tolPx(e) * 0.6) >= 0) return HH.down(e, p, u, base); // drag a hole as a whole circle
@@ -578,6 +582,7 @@ function moveGesture(g, p, e) { if (g.zm) { ZM.move(g, p); return; } const u = t
   if (g.ag) { AR.move(g, p, u, e); return; }
   if (g.cn) { CN.move(g, p, u, e); return; }
   if (g.ta) { TA.move(g, p, u, e); return; }
+  if (g.aa) { AA.move(g, p, u, e); return; }
   if (g.tb) { TB.move(g, p, u, e); return; }
   if (g.hh) { HH.move(g, p, u, e); return; }
   if (g.t2) { T2.move(g, p, u, e); return; }
@@ -598,6 +603,7 @@ function endGesture(g, e) { overlay = null; const u = g.last || g.u0;
   if (g.ag) { AR.up(g, e); return; }
   if (g.cn) { CN.up(g, e); return; }
   if (g.ta) { TA.up(g, e); return; }
+  if (g.aa) { AA.up(g, e); return; }
   if (g.tb) { TB.up(g, e); return; }
   if (g.hh) { HH.up(g, e); return; }
   if (g.t2) { T2.up(g, e); return; }
@@ -755,7 +761,7 @@ let deferred = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('installBtn').hidden = false; });
 $('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; };
 window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
-$('homeVer').textContent = 'Waylands Path ' + APP_VERSION + ' · works offline · new: ✨ Smart trace (smooth curves, colour layers), ▦ Arrange (space lines evenly), ▤ Layers, ✋ Hand mode (nothing changes by accident), 🔒 lock, a tools bar you can hide, Place mode for shapes and clones, and ↩ Restore for just the lines you pick. Before that: a much sharper, exact tracer for black-and-white pictures (Trace section: Auto / Outline / Centre line / Old tracer). New traces of the same picture give different, more accurate lines - check on screen before you burn. A saved v5.8 copy is still there if you need to go back. Draw the cut and Trace edge are unchanged'; $('verOut').textContent = APP_VERSION;
+$('homeVer').textContent = 'Waylands Path ' + APP_VERSION + ' · works offline · new: 🔍 Detail area and ⬚ Area save / export, ✨ Smart trace (smooth curves, colour layers), ▦ Arrange (space lines evenly), ▤ Layers, ✋ Hand mode (nothing changes by accident), 🔒 lock, a tools bar you can hide, Place mode for shapes and clones, and ↩ Restore for just the lines you pick. Before that: a much sharper, exact tracer for black-and-white pictures (Trace section: Auto / Outline / Centre line / Old tracer). New traces of the same picture give different, more accurate lines - check on screen before you burn. A saved v5.8 copy is still there if you need to go back. Draw the cut and Trace edge are unchanged'; $('verOut').textContent = APP_VERSION;
 // ---------- updates: check on open and whenever the app comes back to the front; reload by itself when idle ----------
 $('verTag').textContent = APP_VERSION;
 let lastAct = Date.now(), updWant = null, updTimer = null;

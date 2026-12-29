@@ -123,6 +123,21 @@
         </div>
         <div class="cnacts taacts"><button id="taApply" class="accent">✓ Use these lines</button><button id="taAgain">➰ Draw again</button><button id="taReset">↺ Area defaults</button><button id="taDone">✕ Close</button></div>
       </div>
+      <div data-opts="adetail" class="topts t4p" id="adBox" hidden>
+        <div class="t4h" id="adHint"></div>
+        <label class="rg"><span>Detail</span><small>Less</small><input type="range" id="adLvl" min="1" max="5" step="1" value="3"><small>More</small><output id="adLvlOut">Normal</output></label>
+        <div class="lbl">Traced as</div>
+        <div class="seg wide4" id="adSk"><button data-adsk="auto">Auto<br>detect</button><button data-adsk="line">Line<br>art</button><button data-adsk="colour">Colour<br>layers</button><button data-adsk="photo">Photo</button></div>
+        <div class="cnacts"><button id="adUse" class="accent">✓ Use</button><button id="adAgain">⬚ Draw again</button><button id="adCancel">✗ Cancel</button></div>
+        <div class="hint" id="adList" hidden></div>
+      </div>
+      <div data-opts="asave" class="topts t4p" id="asBox" hidden>
+        <div class="t4h" id="asHint"></div>
+        <label class="chk"><input type="checkbox" id="asWhole"> Whole pieces only (leave out lines that cross the edge)</label>
+        <div class="cnacts aaacts"><button id="asZip" class="accent">💾 Export this area (laser zip)</button><button id="asSvg">⬇ SVG of this area</button><button id="asDesign">💾 Save area as Wayland design</button><button id="asProj">📁 Save area as new project</button><button id="asLayer">▤ Copy area to a new layer</button><button id="asForge">✏️ Send area to Forge</button><button id="asPost">📦 Send area to Post</button></div>
+        <div class="cnacts"><button id="asAgain">⬚ Draw again</button><button id="asDone">✕ Close</button></div>
+        <div id="aaOut" class="exout"></div>
+      </div>
       <div data-opts="clone" class="topts t4p" id="cnBox" hidden>
         <div class="seg wide3" id="cnMode"><button data-cnmode="tap">👆 Tap one</button><button data-cnmode="lasso">➰ Lasso</button><button data-cnmode="box">⬚ Box</button><button id="cnAll">▣ All</button></div>
         <div class="cnsel" id="cnTrimL"><label class="chk"><input type="checkbox" id="cnTrim"> Trim lines at the edge (cut them at the loop)</label></div>
@@ -339,6 +354,8 @@
       <div id="smColRow" hidden><label class="rg"><span>Colours</span><input type="range" id="smCols" min="2" max="8" step="1" value="6"><output id="smColsOut">6</output></label>
       <div class="row"><label class="chk"><input type="checkbox" id="smPoster"> Posterised colour layers (for photos)</label></div></div>
       <div class="row" id="smKeepRow" hidden><button class="grow" data-keeppic="1">🖼 Keep as picture (no trace)</button></div></div>
+      <div class="row"><button id="adOpen" class="grow">🔍 Detail area (trace part again)</button><button id="asOpen" class="grow">⬚ Area save / export</button></div>
+      <div class="hint">Detail area: drag a box over a part that needs more detail, check the preview, tap ✓ Use. Area save / export: drag a box, then save or export only that part.</div>
       <div class="lbl">The drawing is</div>
       <div class="seg wide3" id="tmode"><button data-tmode="normal">Dark lines on light paper</button><button data-tmode="light">Light lines on dark</button><button data-tmode="auto">Auto</button></div>
       <div id="faintRow"><label class="rg"><span>Remove faint lines</span><input type="range" id="faint" min="0" max="10" step="1" value="4"><output id="faintOut">4</output></label>
@@ -403,6 +420,7 @@
       <div class="row"><button class="grow" data-keeppic="1" id="keepPicBtn">🖼 Keep as picture (no trace)</button></div>
       <div class="row"><button id="saveZipBtn" class="grow">💾 Save laser zip</button><button id="svgBtn" class="grow">⬇ SVG only</button></div>
       <div class="row"><button id="wdSave" class="grow">💾 Save as Wayland design</button><button id="wdToForge" class="grow">✏️ Send to Wayland Forge</button></div>
+      <div class="row"><button id="asOpen2" class="grow">⬚ Area save / export (only part of the design)</button></div>
       <div class="row"><button id="wdToPost" class="grow">📦 Send to Waylands Post <span class="dim">(make the files)</span></button></div>
       <div class="hint">A Wayland design is a file both apps can open. Send to Wayland Forge or Waylands Post works on this same device; to a laptop, use Save as Wayland design and open the file there. Your usual laser Export buttons stay as they are.</div>
       <div id="exOut" class="exout"></div>
@@ -450,6 +468,7 @@
 <script src="js/tabs.js"></script>
 <script src="js/clone.js"></script>
 <script src="js/tarea.js"></script>
+<script src="js/area.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/calm.js"></script>
 <script src="js/zoomkit.js"></script>

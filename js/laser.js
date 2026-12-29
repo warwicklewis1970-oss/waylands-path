@@ -169,7 +169,7 @@ const LZ = (() => {
   function safeName(name) { let b = String(name || '').replace(/[\u0000-\u001f\u007f\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).replace(/[. ]+$/, '');
     if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(b)) b = b + ' design'; return b || 'Waylands Path'; }
   // all files for one export
-  function build(o) { const { name, art, cut, widthMm, burn, smax, lineMm, pxmm } = o, fr = frame(art, cut, widthMm); if (!fr) throw new Error('Nothing to export yet - open a picture first.'); fr.lineMm = lineMm;
+  function build(o) { const { name, art, cut, widthMm, burn, smax, lineMm, pxmm } = o, fr = o.box ? { k: o.box.k, x0: o.box.x0, y0: o.box.y0, x1: o.box.x1, y1: o.box.y1, W: (o.box.x1 - o.box.x0) * o.box.k, H: (o.box.y1 - o.box.y0) * o.box.k } : frame(art, cut, widthMm); if (!fr) throw new Error('Nothing to export yet - open a picture first.'); // v5.19: area export - the frame is the chosen box fr.lineMm = lineMm;
     const lay = layout(fr, o.sheet, o.border); if (lay.on && !lay.fits) throw new Error(`The ${lay.nx} x ${lay.ny} copies (${f2(lay.bw)} x ${f2(lay.bh)} mm) do not fit inside the margin of the ${f2(lay.W)} x ${f2(lay.H)} mm blank. Use fewer copies, a smaller width, or tap Fit as many as possible.`);
     // v5.1: file NAMES = project name + export date/time (o.stamp, e.g. "2026-11-19 2300"), so every export has its own names in
     // Downloads / LaserGRBL. File CONTENTS still use just the project name (base), so they are byte-for-byte as before.

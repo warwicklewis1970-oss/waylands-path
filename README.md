@@ -39,6 +39,11 @@ Your last project is kept on the device (IndexedDB).
 - If a trace finds no outside edge, a red outer cut line is made automatically.
 - **Draw / pen**: a stylus is never treated as a second finger; the palm is ignored while the pen is down; an extra finger no longer cancels a stroke; ink appears from the first pixel (no dead zone), every pen sample is used, and the live stroke is drawn on its own layer without redrawing the picture. Smoothing happens on pen-up.
 
+## v5.19 - Detail area + Area save / export
+- **🔍 Detail area** (Menu › 2 · Trace): drag a box over part of the picture. That part is traced again from the stored picture, enlarged 3-8× (Detail slider Less…More) with a finer curve fit; **Traced as** can be chosen. Preview inside the box: green = new lines, red dashed = old lines. **✓ Use** replaces the lines inside the box; lines crossing the edge are cut exactly on the edge and joined to the new lines (no gaps, no doubled lines). ✗ Cancel. Undo/redo. Several areas allowed. Detail areas are stored in the project and the .wayland.json and put back after ↻ Trace again.
+- **⬚ Area save / export** (Menu › 2 · Trace or 7 · Export): drag a box, then Export this area (laser zip: etch 25 % F3000, cut 100 % F1000 ×3, etch first, cut last), SVG of this area, Save area as Wayland design, Save area as new project (My projects), Copy area to a new layer, Send area to Forge / Post. Lines crossing the edge are cut at the box; **Whole pieces only** leaves crossing lines out instead. The laser 0,0 is the bottom-left corner of the box (no border). The full design is not changed.
+- Designs that do not use these: laser files and .wayland.json byte-identical to v5.18. Fallback /v5.8/ unchanged.
+
 ## v5.18 - ✨ Smart trace (smooth curves, auto-detect, colour layers, small pictures)
 
 - New **✨ Smart trace**, the default for NEW pictures. Saved designs keep the tracer they were made with, and all older choices stay: **Auto (v5.17)**, Sharp trace, Outline, Centre line, Previous tracer, Old tracer, Keep as picture.

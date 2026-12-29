@@ -164,13 +164,14 @@ const SM = (() => {
     info.detected = det.kind; info.kind = want; const big = Math.max(img.w, img.h);
     let src = img, u = 1;
     if (big < 1000 && want !== 'photo') { u = big < 300 ? 4 : big < 520 ? 3 : 2; while (u > 1 && img.w * img.h * u * u > 6e6) u--; }
+    if (opts.areaUp && want !== 'photo') { u = opts.areaUp; while (u > 1 && img.w * img.h * u * u > 9e6) u--; } // v5.19 detail area: enlarge the crop more
     if (u > 1) { src = toImg(upscaleRGB(img, u, { aliased: isAliased(img) }), img.w * u, img.h * u); info.up = u; info.from = [img.w, img.h]; }
     let r;
     if (want === 'colour' || (want === 'photo' && opts.poster)) { r = colourTrace(src, opts, want === 'photo'); r.engine = 'smart'; }
     else if (want === 'photo') { r = T.photo(src, opts.photo || {}); r.engine = 'smart'; r.photoTrace = true; }
     else { r = T.sharpArt(src, opts); r.engine = 'smart';
       const tolUp = u * clamp(0.36 * Math.sqrt(Math.max(1, Math.max(img.w, img.h) / 1000)), 0.32, 0.6); // source px, times the enlargement
-      const f = refitAll(r.paths, { tol: tolUp, arm: 2.2 * u, corner: 50, u }); info.nodesBefore = f.before; r.paths = f.paths; info.tol = tolUp; }
+      const f = refitAll(r.paths, { tol: opts.areaUp ? tolUp * 0.6 : tolUp, arm: 2.2 * u, corner: 50, u }); info.nodesBefore = f.before; r.paths = f.paths; info.tol = tolUp; }
     if (u > 1) { scalePaths(r.paths, 1 / u); if (r.lw) r.lw /= u; if (r.lwThin) r.lwThin /= u; }
     r.w = img.w; r.h = img.h; r.nodes = BZ.countNodes(r.paths); r.smart = info; r.ms = Date.now() - t0; return r; }
   // ---------------- colour illustration: shared-edge planar map ----------------
